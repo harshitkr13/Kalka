@@ -16,6 +16,12 @@ export default defineConfig({
       CORS_PREVIEW_ORIGINS: '',
       SESSION_SECRET: process.env.SESSION_SECRET || 'test_session_secret_min_32_characters_long_for_vitest_mocking',
       ADMIN_ALLOWED_EMAILS: 'admin@kalka.co,editor@kalka.co',
+      EMAIL_ENABLED: 'false',
+      EMAIL_API_KEY: '',
+      EMAIL_FROM: '',
+      NOTIFICATION_RECEIVER_EMAIL: 'kalkacomediaconsultancy@gmail.com',
+      EMAIL_REPLY_TO: 'kalkacomediaconsultancy@gmail.com',
+      HR_NOTIFICATION_EMAIL: 'kalkacomediaconsultancy@gmail.com',
     },
   },
 });

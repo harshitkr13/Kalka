@@ -78,6 +78,7 @@ export async function submitContactEnquiry(req: Request, res: Response, next: Ne
     // Email dispatch failure will NEVER block or invalidate successfully persisted leads
     emailService
       .notifyNewLead({
+        referenceId: String(newLead._id),
         fullName: newLead.fullName,
         email: newLead.email,
         phone: newLead.phone,

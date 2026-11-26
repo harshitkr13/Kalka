@@ -11,7 +11,7 @@ export async function getPublicSettings(_req: Request, res: Response, next: Next
       settings = {
         siteName: 'Kalka Co. Media Consultancy',
         siteTagline: 'Strategic Communication. Lasting Impact.',
-        contactEmail: 'djdurgesh8@gmail.com',
+        contactEmail: 'kalkacomediaconsultancy@gmail.com',
         contactPhone: '+91 87450 01570 / +91 76830 15257',
         primaryOffice: 'Faridabad, Haryana 121003',
         socialLinks: {},

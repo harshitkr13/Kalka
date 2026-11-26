@@ -37,7 +37,7 @@ const CareerSchema = new Schema<ICareer>(
     requirements: [{ type: String, trim: true }],
     responsibilities: [{ type: String, trim: true }],
     deadline: { type: String, trim: true },
-    applicationEmail: { type: String, default: 'djdurgesh8@gmail.com', trim: true },
+    applicationEmail: { type: String, default: 'kalkacomediaconsultancy@gmail.com', trim: true },
     applicationUrl: { type: String, trim: true },
     displayOrder: { type: Number, default: 0, index: true },
     featured: { type: Boolean, default: false, index: true },

@@ -204,7 +204,7 @@ export default function AdminCareersPage() {
         data={careers}
         loading={loading}
         emptyTitle="No open roles currently posted"
-        emptyDescription="When no published openings exist, the public /careers page seamlessly displays the direct institutional contact directive (djdurgesh8@gmail.com)."
+        emptyDescription="When no published openings exist, the public /careers page seamlessly displays the direct institutional contact directive (kalkacomediaconsultancy@gmail.com)."
         page={page}
         totalPages={totalPages}
         total={total}

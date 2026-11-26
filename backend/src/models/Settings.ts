@@ -26,7 +26,7 @@ const SettingsSchema = new Schema<ISettings>(
   {
     siteName: { type: String, default: 'Kalka Co. Media Consultancy', trim: true },
     siteTagline: { type: String, default: 'Strategic Communication. Lasting Impact.', trim: true },
-    contactEmail: { type: String, default: 'djdurgesh8@gmail.com', trim: true },
+    contactEmail: { type: String, default: 'kalkacomediaconsultancy@gmail.com', trim: true },
     contactPhone: { type: String, default: '+91 87450 01570 / +91 76830 15257', trim: true },
     primaryOffice: { type: String, default: 'Faridabad, Haryana 121003', trim: true },
     socialLinks: {

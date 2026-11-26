@@ -1,3 +1,11 @@
+export type EmailDeliveryStatus =
+  | 'DISABLED'
+  | 'INVALID_CONFIG'
+  | 'ACCEPTED'
+  | 'REJECTED'
+  | 'NETWORK_OR_TIMEOUT'
+  | 'UNKNOWN';
+
 export interface SendEmailOptions {
   to: string | string[];
   subject: string;
@@ -5,15 +13,20 @@ export interface SendEmailOptions {
   text: string;
   from?: string;
   replyTo?: string;
+  idempotencyKey?: string;
 }
 
 export interface EmailSendResult {
-  success: boolean;
+  status: EmailDeliveryStatus;
+  accepted: boolean;
   messageId?: string;
+  statusCode?: number;
+  retryable?: boolean;
   error?: string;
 }
 
 export interface LeadNotificationPayload {
+  referenceId?: string;
   fullName: string;
   email: string;
   phone: string;
@@ -28,4 +41,42 @@ export interface LeadNotificationPayload {
   source: string;
   sourcePage?: string;
   createdAt: Date;
+}
+
+export interface LeadNotificationReport {
+  adminNotification: EmailSendResult;
+  visitorAcknowledgement: EmailSendResult;
+}
+
+/**
+ * Prepared notification payload for Phase 2D career applications.
+ * Intentionally excludes applicant resume URLs because uploaded resumes must use
+ * access-controlled private storage with authenticated admin download endpoints (Phase 2D),
+ * never unauthenticated public HTTP links or exposed attachment URLs in emails.
+ */
+export interface CareerApplicationNotificationPayload {
+  applicationReferenceId?: string;
+  roleTitle: string;
+  roleSlug?: string;
+  department?: string;
+  fullName: string;
+  email: string;
+  phone: string;
+  linkedinUrl?: string;
+  portfolioUrl?: string;
+  coverNote?: string;
+  submittedAt: Date;
+}
+
+export interface EmailRuntimeConfig {
+  enabled: boolean;
+  apiKey: string;
+  fromEmail: string;
+  notificationReceiverEmail: string;
+  replyToEmail: string;
+  hrNotificationEmail: string;
+  timeoutMs?: number;
+  maxRetries?: number;
+  retryDelayMs?: number;
+  maxRetryDelayMs?: number;
 }

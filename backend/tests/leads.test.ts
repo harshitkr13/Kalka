@@ -76,8 +76,9 @@ describe('Leads & Inquiry System Module (Phase 7)', () => {
       expect(res.body.error.code).toBe('VALIDATION_ERROR');
     });
 
-    it('should trap automated bots via honeypot field without creating database records', async () => {
+    it('should trap automated bots via honeypot field without creating database records or triggering emails', async () => {
       const createSpy = vi.spyOn(Lead, 'create');
+      const emailSpy = vi.spyOn(emailService, 'notifyNewLead');
 
       const res = await request(app)
         .post('/api/contact')
@@ -94,9 +95,10 @@ describe('Leads & Inquiry System Module (Phase 7)', () => {
       expect(res.body.success).toBe(true);
       expect(res.body.data.reference).toBe('ACK-SIMULATED');
       expect(createSpy).not.toHaveBeenCalled();
+      expect(emailSpy).not.toHaveBeenCalled();
     });
 
-    it('should suppress short-interval duplicate submissions without duplicating records', async () => {
+    it('should suppress short-interval duplicate submissions without duplicating records or triggering emails', async () => {
       const existingLead = {
         _id: '507f1f77bcf86cd799439077',
         email: 'ceo@enterprise.in',
@@ -105,6 +107,7 @@ describe('Leads & Inquiry System Module (Phase 7)', () => {
 
       vi.spyOn(Lead, 'findOne').mockResolvedValue(existingLead as any);
       const createSpy = vi.spyOn(Lead, 'create');
+      const emailSpy = vi.spyOn(emailService, 'notifyNewLead');
 
       const res = await request(app)
         .post('/api/contact')
@@ -121,9 +124,10 @@ describe('Leads & Inquiry System Module (Phase 7)', () => {
       expect(res.body.data.duplicate).toBe(true);
       expect(res.body.data.reference).toBe('507f1f77bcf86cd799439077');
       expect(createSpy).not.toHaveBeenCalled();
+      expect(emailSpy).not.toHaveBeenCalled();
     });
 
-    it('should safely persist lead even if background email notification throws an error', async () => {
+    it('should safely persist lead without exposing provider errors even if background email notification fails', async () => {
       const mockLeadDoc = {
         _id: '507f1f77bcf86cd799439088',
         fullName: 'Rohit Verma',
@@ -138,8 +142,10 @@ describe('Leads & Inquiry System Module (Phase 7)', () => {
 
       vi.spyOn(Lead, 'findOne').mockResolvedValue(null);
       vi.spyOn(Lead, 'create').mockResolvedValue(mockLeadDoc as any);
-      // Simulate email service failure
-      vi.spyOn(emailService, 'notifyNewLead').mockRejectedValue(new Error('SMTP Connection Refused'));
+      // Simulate email service failure containing sensitive details
+      vi.spyOn(emailService, 'notifyNewLead').mockRejectedValue(
+        new Error('Provider error re_secret_key_12345')
+      );
 
       const res = await request(app)
         .post('/api/contact')
@@ -151,10 +157,31 @@ describe('Leads & Inquiry System Module (Phase 7)', () => {
           message: 'Inquiry regarding financial communications.',
         });
 
-      // Lead must still succeed with 201
+      // Lead must still succeed with 201 and never expose email provider internals
       expect(res.status).toBe(201);
       expect(res.body.success).toBe(true);
       expect(res.body.data.reference).toBe('507f1f77bcf86cd799439088');
+      expect(JSON.stringify(res.body)).not.toContain('re_secret_key_12345');
+    });
+
+    it('should never trigger email notifications when database persistence fails', async () => {
+      vi.spyOn(Lead, 'findOne').mockResolvedValue(null);
+      vi.spyOn(Lead, 'create').mockRejectedValue(new Error('Database write failure'));
+      const emailSpy = vi.spyOn(emailService, 'notifyNewLead');
+
+      const res = await request(app)
+        .post('/api/contact')
+        .send({
+          fullName: 'Vikram Rao',
+          email: 'v.rao@enterprise.in',
+          phone: '+91 98100 99999',
+          company: 'Enterprise Advisory',
+          message: 'Consultation inquiry when database write fails.',
+        });
+
+      expect(res.status).toBe(500);
+      expect(res.body.success).toBe(false);
+      expect(emailSpy).not.toHaveBeenCalled();
     });
 
     it('POST /api/leads alias should also accept contact submissions', async () => {

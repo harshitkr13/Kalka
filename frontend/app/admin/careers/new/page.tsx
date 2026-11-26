@@ -30,7 +30,7 @@ export default function AdminNewCareerPage() {
   const [overview, setOverview] = useState('');
   const [responsibilities, setResponsibilities] = useState('');
   const [qualifications, setQualifications] = useState('');
-  const [applicationEmail, setApplicationEmail] = useState('djdurgesh8@gmail.com');
+  const [applicationEmail, setApplicationEmail] = useState('kalkacomediaconsultancy@gmail.com');
   const [applicationUrl, setApplicationUrl] = useState('');
   const [deadline, setDeadline] = useState('');
   const [featured, setFeatured] = useState(false);
@@ -75,7 +75,7 @@ export default function AdminNewCareerPage() {
         overview: overview || shortDescription,
         responsibilities: respList.length > 0 ? respList : ['Execute strategic client engagements'],
         qualifications: qualList.length > 0 ? qualList : ['Relevant industry expertise'],
-        applicationEmail: applicationEmail || 'djdurgesh8@gmail.com',
+        applicationEmail: applicationEmail || 'kalkacomediaconsultancy@gmail.com',
         applicationUrl: applicationUrl || undefined,
         deadline: deadline || undefined,
         featured,
@@ -210,7 +210,7 @@ export default function AdminNewCareerPage() {
               value={applicationEmail}
               onChange={(e) => setApplicationEmail(e.target.value)}
               className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 text-sm focus:border-amber-500 focus:outline-none"
-              placeholder="djdurgesh8@gmail.com"
+              placeholder="kalkacomediaconsultancy@gmail.com"
             />
           </div>
         </div>

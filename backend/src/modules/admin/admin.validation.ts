@@ -241,7 +241,7 @@ export const createCareerSchema = z.object({
   requirements: z.array(z.string().trim().min(1)).optional().default([]),
   responsibilities: z.array(z.string().trim().min(1)).optional().default([]),
   deadline: z.string().optional(),
-  applicationEmail: z.string().email().optional().default('djdurgesh8@gmail.com'),
+  applicationEmail: z.string().email().optional().default('kalkacomediaconsultancy@gmail.com'),
   applicationUrl: z.string().optional(),
   displayOrder: z.number().optional().default(0),
   featured: z.boolean().optional().default(false),

@@ -230,7 +230,7 @@ export async function seedDatabase(options: SeedExecutionOptions = {}): Promise<
       country: 'India',
       address: 'Faridabad, Haryana 121003',
       phone: '+91 87450 01570 / +91 76830 15257',
-      email: 'djdurgesh8@gmail.com',
+      email: 'kalkacomediaconsultancy@gmail.com',
       isHeadquarters: true,
       displayOrder: 1,
       status: 'published' as const,
@@ -253,7 +253,7 @@ export async function seedDatabase(options: SeedExecutionOptions = {}): Promise<
       $setOnInsert: {
         siteName: 'Kalka Co. Media Consultancy',
         siteTagline: 'Strategic Communication. Lasting Impact.',
-        contactEmail: 'djdurgesh8@gmail.com',
+        contactEmail: 'kalkacomediaconsultancy@gmail.com',
         contactPhone: '+91 87450 01570 / +91 76830 15257',
         primaryOffice: 'Faridabad, Haryana 121003',
         socialLinks: {},

@@ -30,6 +30,23 @@ if (process.env.MONGODB_URI?.startsWith('mongodb+srv://')) {
   }
 }
 
+const optionalEmailWithDefault = (field: string, fallback: string) =>
+  z
+    .string()
+    .optional()
+    .transform((val, ctx) => {
+      const trimmed = val?.trim();
+      const target = trimmed && trimmed.length > 0 ? trimmed : fallback;
+      if (/[\r\n\0]/.test(target) || !/^[^\s<>@\r\n]+@[^\s<>@\r\n]+\.[^\s<>@\r\n]+$/.test(target)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `${field} must be a valid email address`,
+        });
+        return z.NEVER;
+      }
+      return target;
+    });
+
 const isProductionEnv = process.env.NODE_ENV === 'production';
 
 const envSchema = z.object({
@@ -116,7 +133,51 @@ const envSchema = z.object({
         .map((e) => e.trim().toLowerCase())
         .filter(Boolean)
     ),
+
+  // Phase 2C: Transactional Email (Resend)
+  EMAIL_ENABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .default('false')
+    .transform((val) => val === 'true'),
+  EMAIL_API_KEY: z.string().trim().optional().default(''),
+  EMAIL_FROM: z.string().trim().optional().default(''),
+  NOTIFICATION_RECEIVER_EMAIL: optionalEmailWithDefault(
+    'NOTIFICATION_RECEIVER_EMAIL',
+    'kalkacomediaconsultancy@gmail.com'
+  ),
+  EMAIL_REPLY_TO: optionalEmailWithDefault(
+    'EMAIL_REPLY_TO',
+    'kalkacomediaconsultancy@gmail.com'
+  ),
+  HR_NOTIFICATION_EMAIL: optionalEmailWithDefault(
+    'HR_NOTIFICATION_EMAIL',
+    'kalkacomediaconsultancy@gmail.com'
+  ),
+}).superRefine((data, ctx) => {
+  if (!data.EMAIL_ENABLED) {
+    return;
+  }
+
+  if (!data.EMAIL_API_KEY || /[\r\n\0\s]/.test(data.EMAIL_API_KEY) || data.EMAIL_API_KEY.length < 10) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['EMAIL_API_KEY'],
+      message: 'EMAIL_API_KEY is required and must be valid when EMAIL_ENABLED=true',
+    });
+  }
+
+  const fromEmailMatch = data.EMAIL_FROM.match(/^(?:[^<>\r\n]+<\s*)?([^\s<>@\r\n]+@[^\s<>@\r\n]+\.[^\s<>@\r\n]+)\s*>?$/);
+  if (!data.EMAIL_FROM || /[\r\n\0]/.test(data.EMAIL_FROM) || !fromEmailMatch) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['EMAIL_FROM'],
+      message: 'EMAIL_FROM must be a valid sender address (e.g. "Kalka Co. <notifications@kalkaco.com>") when EMAIL_ENABLED=true',
+    });
+  }
 });
+
+export { envSchema };
 
 const parsed = envSchema.safeParse(process.env);
 

@@ -135,7 +135,7 @@ export default function AdminNewTeamMemberPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 text-sm focus:border-amber-500 focus:outline-none"
-              placeholder="djdurgesh8@gmail.com"
+              placeholder="kalkacomediaconsultancy@gmail.com"
             />
           </div>
         </div>

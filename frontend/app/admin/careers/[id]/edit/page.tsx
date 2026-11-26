@@ -79,7 +79,7 @@ export default function AdminEditCareerPage({ params }: PageProps) {
           setOverview(res.data.overview || '');
           setResponsibilities(res.data.responsibilities ? res.data.responsibilities.join('\n') : '');
           setQualifications(res.data.qualifications ? res.data.qualifications.join('\n') : '');
-          setApplicationEmail(res.data.applicationEmail || 'djdurgesh8@gmail.com');
+          setApplicationEmail(res.data.applicationEmail || 'kalkacomediaconsultancy@gmail.com');
           setApplicationUrl(res.data.applicationUrl || '');
           setDeadline(res.data.deadline || '');
           setFeatured(!!res.data.featured);
@@ -128,7 +128,7 @@ export default function AdminEditCareerPage({ params }: PageProps) {
         overview: overview || shortDescription,
         responsibilities: respList.length > 0 ? respList : undefined,
         qualifications: qualList.length > 0 ? qualList : undefined,
-        applicationEmail: applicationEmail || 'djdurgesh8@gmail.com',
+        applicationEmail: applicationEmail || 'kalkacomediaconsultancy@gmail.com',
         applicationUrl: applicationUrl || undefined,
         deadline: deadline || undefined,
         featured,
