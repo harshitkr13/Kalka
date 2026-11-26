@@ -4,11 +4,24 @@ import { MediaMention } from '../../models/MediaMention';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
+import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
 import {
   paginationQuerySchema,
   createMediaMentionSchema,
   updateMediaMentionSchema,
 } from './admin.validation';
+
+const ALLOWED_MEDIA_SORT_FIELDS = [
+  'createdAt',
+  'updatedAt',
+  'title',
+  'publication',
+  'date',
+  'type',
+  'displayOrder',
+  'status',
+  'featured',
+] as const;
 
 export async function listMediaMentions(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -19,8 +32,8 @@ export async function listMediaMentions(req: Request, res: Response, next: NextF
       filter.status = query.status;
     }
 
-    if (query.search) {
-      const searchRegex = new RegExp(query.search.trim(), 'i');
+    const searchRegex = buildSafeSearchRegex(query.search, 'search');
+    if (searchRegex) {
       filter.$or = [
         { title: searchRegex },
         { publication: searchRegex },
@@ -29,7 +42,7 @@ export async function listMediaMentions(req: Request, res: Response, next: NextF
     }
 
     const skip = (query.page - 1) * query.limit;
-    const sortField = query.sort || 'createdAt';
+    const sortField = resolveAllowedSortField(query.sort, ALLOWED_MEDIA_SORT_FIELDS, 'createdAt');
     const sortOrder = query.order === 'asc' ? 1 : -1;
 
     const [items, total] = await Promise.all([

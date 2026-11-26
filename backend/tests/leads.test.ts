@@ -3,8 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 import request from 'supertest';
 import { app } from '../src/app';
 import { Lead } from '../src/models/Lead';
-import { User } from '../src/models/User';
 import { emailService } from '../src/services/email/email.service';
+import { createAuthenticatedSession } from './helpers/sessionTestHelper';
 
 describe('Leads & Inquiry System Module (Phase 7)', () => {
   beforeEach(() => {
@@ -187,7 +187,7 @@ describe('Leads & Inquiry System Module (Phase 7)', () => {
     });
   });
 
-  describe('Admin Leads Management (Protected Routes)', () => {
+  describe('Admin Leads Management & RBAC (Protected Routes)', () => {
     it('GET /api/admin/leads should return 401 when unauthenticated', async () => {
       const res = await request(app).get('/api/admin/leads');
       expect(res.status).toBe(401);
@@ -195,18 +195,72 @@ describe('Leads & Inquiry System Module (Phase 7)', () => {
       expect(res.body.error.code).toBe('UNAUTHORIZED');
     });
 
-    it('PATCH /api/admin/leads/:id should reject invalid ObjectId format with 400', async () => {
-      vi.spyOn(User, 'findById').mockResolvedValue({
-        _id: '507f1f77bcf86cd799439011',
-        role: 'SUPER_ADMIN',
-        active: true,
-      } as any);
+    it('PATCH /api/admin/leads/:id should reject invalid ObjectId format with exact 400 when authenticated', async () => {
+      const { agent } = await createAuthenticatedSession({ role: 'LEAD_MANAGER' });
 
-      const res = await request(app)
+      const res = await agent
         .patch('/api/admin/leads/not-a-valid-id')
+        .set('Origin', 'http://localhost:3000')
         .send({ status: 'CONTACTED' });
 
-      expect([400, 401]).toContain(res.status);
+      expect(res.status).toBe(400);
+      expect(res.body.error.code).toBe('INVALID_IDENTIFIER');
+    });
+
+    it('LEAD_MANAGER should be able to view leads, update status, and append notes', async () => {
+      const { agent } = await createAuthenticatedSession({ role: 'LEAD_MANAGER' });
+      const leadId = '507f1f77bcf86cd799439055';
+      const saveSpy = vi.fn().mockResolvedValue(true);
+      const mockLead = {
+        _id: leadId,
+        fullName: 'Aarav Mehta',
+        status: 'NEW',
+        priority: 'MEDIUM',
+        notes: [] as any[],
+        save: saveSpy,
+      };
+
+      vi.spyOn(Lead, 'findById')
+        .mockResolvedValueOnce(mockLead as any)
+        .mockReturnValueOnce({
+          populate: vi.fn().mockReturnValue({
+            lean: vi.fn().mockResolvedValue({ ...mockLead, status: 'CONTACTED' }),
+          }),
+        } as any);
+
+      const updateRes = await agent
+        .patch(`/api/admin/leads/${leadId}`)
+        .set('Origin', 'https://kalka-ten.vercel.app')
+        .send({ status: 'CONTACTED' });
+
+      expect(updateRes.status).toBe(200);
+      expect(saveSpy).toHaveBeenCalled();
+    });
+
+    it('LEAD_MANAGER must receive 403 FORBIDDEN when attempting permanent DELETE /api/admin/leads/:id', async () => {
+      const { agent } = await createAuthenticatedSession({ role: 'LEAD_MANAGER' });
+      const deleteSpy = vi.spyOn(Lead, 'findByIdAndDelete');
+
+      const res = await agent
+        .delete('/api/admin/leads/507f1f77bcf86cd799439055')
+        .set('Origin', 'https://kalka-ten.vercel.app');
+
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('FORBIDDEN');
+      expect(deleteSpy).not.toHaveBeenCalled();
+    });
+
+    it('SUPER_ADMIN should succeed with 200 on DELETE /api/admin/leads/:id', async () => {
+      const { agent } = await createAuthenticatedSession({ role: 'SUPER_ADMIN' });
+      const leadId = '507f1f77bcf86cd799439055';
+      vi.spyOn(Lead, 'findByIdAndDelete').mockResolvedValue({ _id: leadId } as any);
+
+      const res = await agent
+        .delete(`/api/admin/leads/${leadId}`)
+        .set('Origin', 'https://kalka-ten.vercel.app');
+
+      expect(res.status).toBe(200);
+      expect(res.body.data.id).toBe(leadId);
     });
   });
 });

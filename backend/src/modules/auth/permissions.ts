@@ -6,6 +6,7 @@ export type Permission =
   | 'content:publish'
   | 'leads:view'
   | 'leads:manage'
+  | 'leads:delete'
   | 'careers:view'
   | 'careers:manage'
   | 'users:manage'
@@ -17,6 +18,7 @@ export const ALL_PERMISSIONS: Permission[] = [
   'content:publish',
   'leads:view',
   'leads:manage',
+  'leads:delete',
   'careers:view',
   'careers:manage',
   'users:manage',
@@ -30,6 +32,7 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'content:publish',
     'leads:view',
     'leads:manage',
+    'leads:delete',
     'careers:view',
     'careers:manage',
     'users:manage',

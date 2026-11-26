@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { Blog } from '../../models/Blog';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
+import { buildSafeSearchRegex } from '../../utils/querySafety';
 
 export async function getBlogs(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -17,11 +18,13 @@ export async function getBlogs(req: Request, res: Response, next: NextFunction):
     if (featured !== undefined) {
       filter.featured = featured === 'true';
     }
-    if (category) {
-      filter.category = { $regex: new RegExp(category, 'i') };
+    const categoryRegex = buildSafeSearchRegex(category, 'category');
+    if (categoryRegex) {
+      filter.category = { $regex: categoryRegex };
     }
-    if (tag) {
-      filter.tags = { $in: [new RegExp(tag, 'i')] };
+    const tagRegex = buildSafeSearchRegex(tag, 'tag');
+    if (tagRegex) {
+      filter.tags = { $in: [tagRegex] };
     }
 
     const skip = (page - 1) * limit;

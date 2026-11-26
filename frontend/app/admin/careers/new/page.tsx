@@ -1,12 +1,22 @@
 'use client';
 
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CMSPageHeader } from '@/components/admin/cms/CMSPageHeader';
 import { createAdminItem } from '@/lib/api/adminCms';
+import { useAdminAuth } from '@/contexts/AdminAuthContext';
 
 export default function AdminNewCareerPage() {
   const router = useRouter();
+  const { user, loading: authLoading, hasPermission } = useAdminAuth();
+  const canManage = hasPermission('careers:manage');
+
+  useEffect(() => {
+    if (!authLoading && user && !canManage) {
+      router.replace('/admin/access-denied');
+    }
+  }, [authLoading, user, canManage, router]);
+
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -25,7 +35,11 @@ export default function AdminNewCareerPage() {
   const [deadline, setDeadline] = useState('');
   const [featured, setFeatured] = useState(false);
   const [displayOrder, setDisplayOrder] = useState(0);
-  const [status, setStatus] = useState<'draft' | 'published' | 'archived'>('published');
+  const [status, setStatus] = useState<'draft' | 'published' | 'closed' | 'archived'>('published');
+
+  if (!authLoading && user && !canManage) {
+    return null;
+  }
 
   const handleTitleChange = (val: string) => {
     setTitle(val);
@@ -275,12 +289,13 @@ export default function AdminNewCareerPage() {
             </label>
             <select
               value={status}
-              onChange={(e) => setStatus(e.target.value as 'draft' | 'published' | 'archived')}
+              onChange={(e) => setStatus(e.target.value as 'draft' | 'published' | 'closed' | 'archived')}
               className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 text-sm focus:border-amber-500 focus:outline-none"
             >
               <option value="published">Published (Open)</option>
               <option value="draft">Draft</option>
-              <option value="archived">Archived (Closed)</option>
+              <option value="closed">Closed</option>
+              <option value="archived">Archived</option>
             </select>
           </div>
 

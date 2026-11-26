@@ -1,22 +1,44 @@
 import { z } from 'zod';
+import {
+  DEFAULT_ADMIN_LIMIT,
+  DEFAULT_ADMIN_PAGE,
+  MAX_PAGE_LIMIT,
+  MAX_PAGE_NUMBER,
+  MAX_SEARCH_LENGTH,
+  strictPositiveIntQuery,
+  strictQueryString,
+} from '../../utils/querySafety';
 
 export const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export const paginationQuerySchema = z.object({
-  page: z
-    .string()
-    .optional()
-    .transform((val) => (val ? Math.max(1, parseInt(val, 10)) : 1)),
-  limit: z
-    .string()
-    .optional()
-    .transform((val) => (val ? Math.min(100, Math.max(1, parseInt(val, 10))) : 20)),
-  search: z.string().optional(),
+  page: strictPositiveIntQuery({
+    field: 'page',
+    defaultValue: DEFAULT_ADMIN_PAGE,
+    max: MAX_PAGE_NUMBER,
+  }).transform((val) => val ?? DEFAULT_ADMIN_PAGE),
+  limit: strictPositiveIntQuery({
+    field: 'limit',
+    defaultValue: DEFAULT_ADMIN_LIMIT,
+    max: MAX_PAGE_LIMIT,
+  }).transform((val) => val ?? DEFAULT_ADMIN_LIMIT),
+  search: strictQueryString('search', MAX_SEARCH_LENGTH),
   status: z.enum(['all', 'published', 'draft', 'archived']).optional().default('all'),
-  sort: z.string().optional().default('createdAt'),
+  sort: strictQueryString('sort', 50),
   order: z.enum(['asc', 'desc']).optional().default('desc'),
-  category: z.string().optional(),
-  industry: z.string().optional(),
+  category: strictQueryString('category', MAX_SEARCH_LENGTH),
+  industry: strictQueryString('industry', MAX_SEARCH_LENGTH),
+});
+
+export const careerPaginationQuerySchema = paginationQuerySchema.extend({
+  status: z.enum(['all', 'published', 'draft', 'closed', 'archived']).optional().default('all'),
+});
+
+export const clientPaginationQuerySchema = paginationQuerySchema.extend({
+  approvalStatus: z
+    .enum(['all', 'PENDING_APPROVAL', 'APPROVED', 'RESTRICTED'])
+    .optional()
+    .default('all'),
 });
 
 // Service Validation

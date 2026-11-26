@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { authenticate, requirePermission } from '../../middleware/auth';
+import { csrfOriginProtection } from '../../middleware/csrf';
 import {
   listServices,
   getServiceById,
@@ -97,6 +98,9 @@ router.use((_req, res, next) => {
 // All admin CMS routes require active session authentication
 router.use(authenticate);
 
+// Enforce trusted origin verification on all authenticated admin mutations
+router.use(csrfOriginProtection);
+
 // 1. Services CMS
 router.get('/services', requirePermission('content:view'), listServices);
 router.get('/services/:id', requirePermission('content:view'), getServiceById);
@@ -137,7 +141,7 @@ router.get('/leads', requirePermission('leads:view'), listLeads);
 router.get('/leads/:id', requirePermission('leads:view'), getLeadById);
 router.patch('/leads/:id', requirePermission('leads:manage'), updateLead);
 router.post('/leads/:id/notes', requirePermission('leads:manage'), addLeadNote);
-router.delete('/leads/:id', requirePermission('leads:manage'), deleteLead);
+router.delete('/leads/:id', requirePermission('leads:delete'), deleteLead);
 
 // 7. Clients Roster CMS (Phase 8)
 router.get('/clients', requirePermission('content:view'), listClients);

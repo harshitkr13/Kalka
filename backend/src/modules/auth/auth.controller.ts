@@ -131,7 +131,7 @@ export const authController = {
 
           logger.info(`User authenticated successfully: ${user.role}`);
           logger.info(
-            `[AUTH CALLBACK]: Session established: id=${req.sessionID ? req.sessionID.slice(0, 8) + '...' : 'none'}, userId=${req.session.userId}, secure=${req.secure}, protocol=${req.protocol}`
+            `[AUTH CALLBACK]: Session established successfully (secure=${req.secure}, protocol=${req.protocol})`
           );
 
           res.on('finish', () => {
@@ -183,7 +183,7 @@ export const authController = {
     try {
       if (!req.user) {
         logger.warn(
-          `[AUTH ME]: Unauthorized check - hasSession=${Boolean(req.session)}, sessionID=${req.sessionID ? req.sessionID.slice(0, 8) + '...' : 'none'}, hasCookieHeader=${Boolean(req.headers.cookie)}`
+          `[AUTH ME]: Unauthorized check - hasSession=${Boolean(req.session)}, hasCookieHeader=${Boolean(req.headers.cookie)}`
         );
         throw new AppError('Authentication required.', 401, 'UNAUTHORIZED');
       }

@@ -4,7 +4,18 @@ import { Service } from '../../models/Service';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
+import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
 import { paginationQuerySchema, createServiceSchema, updateServiceSchema } from './admin.validation';
+
+const ALLOWED_SERVICE_SORT_FIELDS = [
+  'createdAt',
+  'updatedAt',
+  'name',
+  'slug',
+  'displayOrder',
+  'status',
+  'featured',
+] as const;
 
 export async function listServices(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -15,13 +26,13 @@ export async function listServices(req: Request, res: Response, next: NextFuncti
       filter.status = query.status;
     }
 
-    if (query.search) {
-      const searchRegex = new RegExp(query.search.trim(), 'i');
+    const searchRegex = buildSafeSearchRegex(query.search, 'search');
+    if (searchRegex) {
       filter.$or = [{ name: searchRegex }, { slug: searchRegex }, { shortDescription: searchRegex }];
     }
 
     const skip = (query.page - 1) * query.limit;
-    const sortField = query.sort || 'createdAt';
+    const sortField = resolveAllowedSortField(query.sort, ALLOWED_SERVICE_SORT_FIELDS, 'createdAt');
     const sortOrder = query.order === 'asc' ? 1 : -1;
 
     const [services, total] = await Promise.all([

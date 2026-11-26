@@ -19,7 +19,7 @@ interface CareerItem {
   location: string;
   employmentType: string;
   experienceLevel: string;
-  status: 'published' | 'draft' | 'archived';
+  status: 'published' | 'draft' | 'closed' | 'archived';
   featured: boolean;
   applicationEmail?: string;
   updatedAt: string;
@@ -189,6 +189,13 @@ export default function AdminCareersPage() {
         onSearchChange={(val) => { setSearch(val); setPage(1); }}
         status={status}
         onStatusChange={(val) => { setStatus(val); setPage(1); }}
+        statusOptions={[
+          { label: 'All Statuses', value: 'all' },
+          { label: 'Published', value: 'published' },
+          { label: 'Draft', value: 'draft' },
+          { label: 'Closed', value: 'closed' },
+          { label: 'Archived', value: 'archived' },
+        ]}
         onReset={() => { setSearch(''); setStatus('all'); setPage(1); }}
       />
 

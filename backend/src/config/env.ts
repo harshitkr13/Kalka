@@ -3,6 +3,11 @@ import fs from 'fs';
 import dns from 'dns';
 import dotenv from 'dotenv';
 import { z } from 'zod';
+import {
+  DEFAULT_PRODUCTION_FRONTEND_ORIGIN,
+  normalizeStrictOrigin,
+  parseConfiguredOrigins,
+} from '../utils/origins';
 
 // Automatically locate and load backend/.env relative to this config directory
 const backendEnvPath = path.resolve(__dirname, '../../.env');
@@ -25,6 +30,8 @@ if (process.env.MONGODB_URI?.startsWith('mongodb+srv://')) {
   }
 }
 
+const isProductionEnv = process.env.NODE_ENV === 'production';
+
 const envSchema = z.object({
   PORT: z.string().default('5000').transform((val) => parseInt(val, 10)),
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
@@ -35,7 +42,34 @@ const envSchema = z.object({
       invalid_type_error: 'MONGODB_URI must be a string',
     })
     .min(1, 'MONGODB_URI cannot be empty'),
-  CORS_ORIGIN: z.string().default('http://localhost:3000'),
+  CORS_ORIGIN: z
+    .string()
+    .default(isProductionEnv ? DEFAULT_PRODUCTION_FRONTEND_ORIGIN : 'http://localhost:3000')
+    .transform((val, ctx) => {
+      try {
+        return parseConfiguredOrigins(val);
+      } catch (err) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: err instanceof Error ? err.message : 'Invalid CORS_ORIGIN configuration',
+        });
+        return z.NEVER;
+      }
+    }),
+  CORS_PREVIEW_ORIGINS: z
+    .string()
+    .default('')
+    .transform((val, ctx) => {
+      try {
+        return parseConfiguredOrigins(val);
+      } catch (err) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: err instanceof Error ? err.message : 'Invalid CORS_PREVIEW_ORIGINS configuration',
+        });
+        return z.NEVER;
+      }
+    }),
   API_PREFIX: z.string().default('/api'),
   RATE_LIMIT_WINDOW_MS: z.string().default('900000').transform((val) => parseInt(val, 10)),
   RATE_LIMIT_MAX: z.string().default('100').transform((val) => parseInt(val, 10)),
@@ -54,7 +88,20 @@ const envSchema = z.object({
   GOOGLE_CALLBACK_URL: z
     .string()
     .default('http://localhost:5000/api/auth/google/callback'),
-  FRONTEND_URL: z.string().default('http://localhost:3000'),
+  FRONTEND_URL: z
+    .string()
+    .default(isProductionEnv ? DEFAULT_PRODUCTION_FRONTEND_ORIGIN : 'http://localhost:3000')
+    .transform((val, ctx) => {
+      try {
+        return normalizeStrictOrigin(val);
+      } catch (err) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: err instanceof Error ? err.message : 'Invalid FRONTEND_URL configuration',
+        });
+        return z.NEVER;
+      }
+    }),
   SESSION_SECRET: z
     .string({
       required_error: 'SESSION_SECRET is required (minimum 32 characters)',

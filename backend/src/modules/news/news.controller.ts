@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { News } from '../../models/News';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
+import { buildSafeSearchRegex } from '../../utils/querySafety';
 
 export async function getNews(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -16,8 +17,9 @@ export async function getNews(req: Request, res: Response, next: NextFunction): 
     if (featured !== undefined) {
       filter.featured = featured === 'true';
     }
-    if (category) {
-      filter.category = { $regex: new RegExp(category, 'i') };
+    const categoryRegex = buildSafeSearchRegex(category, 'category');
+    if (categoryRegex) {
+      filter.category = { $regex: categoryRegex };
     }
 
     const skip = (page - 1) * limit;

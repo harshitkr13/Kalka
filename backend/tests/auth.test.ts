@@ -7,6 +7,8 @@ import { authService } from '../src/modules/auth/auth.service';
 import { generateOAuthState } from '../src/modules/auth/oauthState';
 import { hasPermission, getRolePermissions } from '../src/modules/auth/permissions';
 import { env } from '../src/config/env';
+import { AppError } from '../src/utils/appError';
+import { createAuthenticatedSession } from './helpers/sessionTestHelper';
 
 describe('Google OAuth & Authentication Module', () => {
   beforeEach(() => {
@@ -69,12 +71,18 @@ describe('Google OAuth & Authentication Module', () => {
 
     it('should accept matching nonce and proceed past state validation, then clear nonce cookie', async () => {
       const { state, nonce } = generateOAuthState(env.SESSION_SECRET);
-      // Code is mock so Google exchange fails with auth_failed, but state verification passes!
+      const exchangeSpy = vi
+        .spyOn(authService, 'exchangeCodeForGoogleProfile')
+        .mockRejectedValue(
+          new AppError('Failed to exchange authorization code with Google', 401, 'OAUTH_EXCHANGE_FAILED')
+        );
+
       const res = await request(app)
         .get(`/api/auth/google/callback?code=mock_code&state=${state}`)
         .set('Cookie', [`kalka.oauth_nonce=${nonce}`]);
       expect(res.status).toBe(302);
-      // Fails at auth exchange (mock_code), NOT invalid_state
+      expect(exchangeSpy).toHaveBeenCalledWith('mock_code');
+      // Fails at auth exchange (mocked Google rejection), NOT invalid_state
       expect(res.headers.location).toContain('/admin/login?error=auth_failed');
 
       // Verify kalka.oauth_nonce cookie is cleared
@@ -159,23 +167,75 @@ describe('Google OAuth & Authentication Module', () => {
     });
   });
 
-  describe('POST /api/auth/logout (Session Invalidation)', () => {
-    it('should successfully clear session and return success envelope', async () => {
-      const res = await request(app).post('/api/auth/logout');
+  describe('POST /api/auth/logout (Session Invalidation & CSRF)', () => {
+    it('should successfully clear session and return success envelope with trusted Origin', async () => {
+      const res = await request(app)
+        .post('/api/auth/logout')
+        .set('Origin', 'http://localhost:3000');
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data.loggedOut).toBe(true);
       expect(res.headers['set-cookie']).toBeDefined();
     });
+
+    it('should accept trusted Referer when Origin header is omitted', async () => {
+      const res = await request(app)
+        .post('/api/auth/logout')
+        .set('Referer', 'https://kalka-ten.vercel.app/admin');
+      expect(res.status).toBe(200);
+      expect(res.body.data.loggedOut).toBe(true);
+    });
+
+    it('should reject logout when both Origin and Referer headers are missing', async () => {
+      const res = await request(app).post('/api/auth/logout');
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('CSRF_ORIGIN_REQUIRED');
+    });
+
+    it('should reject logout from untrusted Origin, Origin: null, or untrusted Referer with 403', async () => {
+      const untrustedRes = await request(app)
+        .post('/api/auth/logout')
+        .set('Origin', 'https://evil-attacker.vercel.app');
+      expect(untrustedRes.status).toBe(403);
+      expect(untrustedRes.body.error.code).toBe('CORS_ORIGIN_FORBIDDEN');
+
+      const nullRes = await request(app)
+        .post('/api/auth/logout')
+        .set('Origin', 'null');
+      expect(nullRes.status).toBe(403);
+      expect(nullRes.body.error.code).toBe('CORS_ORIGIN_FORBIDDEN');
+
+      const badRefererRes = await request(app)
+        .post('/api/auth/logout')
+        .set('Referer', 'https://evil-attacker.vercel.app/attack');
+      expect(badRefererRes.status).toBe(403);
+      expect(badRefererRes.body.error.code).toBe('CSRF_ORIGIN_INVALID');
+    });
+
+    it('should destroy active session on logout so subsequent /me returns 401', async () => {
+      const { agent } = await createAuthenticatedSession({ role: 'SUPER_ADMIN' });
+
+      const meBefore = await agent.get('/api/auth/me');
+      expect(meBefore.status).toBe(200);
+
+      const logoutRes = await agent
+        .post('/api/auth/logout')
+        .set('Origin', 'https://kalka-ten.vercel.app');
+      expect(logoutRes.status).toBe(200);
+
+      const meAfter = await agent.get('/api/auth/me');
+      expect(meAfter.status).toBe(401);
+    });
   });
 
   describe('RBAC & Permissions Matrix', () => {
-    it('SUPER_ADMIN should hold all permissions', () => {
+    it('SUPER_ADMIN should hold all permissions including leads:delete', () => {
       const permissions = getRolePermissions('SUPER_ADMIN');
       expect(permissions).toContain('content:publish');
       expect(permissions).toContain('users:manage');
       expect(permissions).toContain('settings:manage');
       expect(permissions).toContain('leads:manage');
+      expect(permissions).toContain('leads:delete');
       expect(permissions).toContain('careers:manage');
     });
 
@@ -186,8 +246,10 @@ describe('Google OAuth & Authentication Module', () => {
       expect(hasPermission('EDITOR', 'users:manage')).toBe(false);
     });
 
-    it('LEAD_MANAGER should only have leads permissions', () => {
+    it('LEAD_MANAGER should have leads:view and leads:manage but NOT leads:delete', () => {
+      expect(hasPermission('LEAD_MANAGER', 'leads:view')).toBe(true);
       expect(hasPermission('LEAD_MANAGER', 'leads:manage')).toBe(true);
+      expect(hasPermission('LEAD_MANAGER', 'leads:delete')).toBe(false);
       expect(hasPermission('LEAD_MANAGER', 'content:edit')).toBe(false);
       expect(hasPermission('LEAD_MANAGER', 'users:manage')).toBe(false);
     });

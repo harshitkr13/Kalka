@@ -8,6 +8,7 @@ import { notFoundHandler } from './middleware/notFoundHandler';
 import { errorHandler } from './middleware/errorHandler';
 import { sendSuccess } from './utils/apiResponse';
 import { logger } from './utils/logger';
+import { buildAllowedOriginSet, createCorsOriginError, matchAllowedOrigin } from './utils/origins';
 
 import session from 'express-session';
 import MongoStore from 'connect-mongo';
@@ -58,12 +59,13 @@ export function createApp(): Express {
     })
   );
 
-  // CORS Configuration
-  const normalizeUrl = (url: string) => url.trim().replace(/\/+$/, '');
-  const allowedOrigins = [env.CORS_ORIGIN, env.FRONTEND_URL]
-    .flatMap((o) => o.split(','))
-    .map(normalizeUrl)
-    .filter(Boolean);
+  // Strict Explicit CORS Configuration (no wildcards with credentials)
+  const allowedOrigins = buildAllowedOriginSet({
+    corsOrigins: env.CORS_ORIGIN,
+    previewOrigins: env.CORS_PREVIEW_ORIGINS,
+    frontendUrl: env.FRONTEND_URL,
+    nodeEnv: env.NODE_ENV,
+  });
 
   app.use(
     cors({
@@ -71,16 +73,14 @@ export function createApp(): Express {
         if (!origin) {
           return callback(null, true);
         }
-        const normalizedOrigin = normalizeUrl(origin);
-        if (
-          allowedOrigins.includes(normalizedOrigin) ||
-          normalizedOrigin === 'https://kalka-ten.vercel.app' ||
-          normalizedOrigin.endsWith('.vercel.app')
-        ) {
-          callback(null, true);
-        } else {
-          callback(new Error(`CORS origin '${origin}' not permitted`));
+
+        const matchedOrigin = matchAllowedOrigin(origin, allowedOrigins);
+        if (matchedOrigin) {
+          return callback(null, true);
         }
+
+        logger.warn('[CORS REJECTED]: Request blocked from untrusted origin');
+        return callback(createCorsOriginError());
       },
       methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
       allowedHeaders: ['Content-Type', 'Authorization', 'Cookie', 'X-Requested-With'],

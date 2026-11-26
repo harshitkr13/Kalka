@@ -94,13 +94,26 @@ const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   {
     id: 'leads:manage',
     name: 'Manage Leads & Workflow',
-    description: 'Authority to change lead triage status, append internal advisory notes, or manage inquiries.',
+    description: 'Authority to change lead triage status, assign mandates, and append internal advisory notes.',
     category: 'Leads',
     roles: {
       SUPER_ADMIN: true,
       CONTENT_MANAGER: false,
       EDITOR: false,
       LEAD_MANAGER: true,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'leads:delete',
+    name: 'Delete Leads & Inquiries',
+    description: 'Restricted authority to permanently remove lead dossiers from the database.',
+    category: 'Leads',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
       HR_MANAGER: false,
     },
   },

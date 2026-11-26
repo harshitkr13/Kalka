@@ -4,11 +4,24 @@ import { Award } from '../../models/Award';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
+import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
 import {
   paginationQuerySchema,
   createAwardSchema,
   updateAwardSchema,
 } from './admin.validation';
+
+const ALLOWED_AWARD_SORT_FIELDS = [
+  'year',
+  'displayOrder',
+  'createdAt',
+  'updatedAt',
+  'name',
+  'organization',
+  'category',
+  'status',
+  'featured',
+] as const;
 
 export async function listAwards(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -19,8 +32,8 @@ export async function listAwards(req: Request, res: Response, next: NextFunction
       filter.status = query.status;
     }
 
-    if (query.search) {
-      const searchRegex = new RegExp(query.search.trim(), 'i');
+    const searchRegex = buildSafeSearchRegex(query.search, 'search');
+    if (searchRegex) {
       filter.$or = [
         { name: searchRegex },
         { organization: searchRegex },
@@ -30,7 +43,7 @@ export async function listAwards(req: Request, res: Response, next: NextFunction
     }
 
     const skip = (query.page - 1) * query.limit;
-    const sortField = query.sort || 'year';
+    const sortField = resolveAllowedSortField(query.sort, ALLOWED_AWARD_SORT_FIELDS, 'year');
     const sortOrder = query.order === 'asc' ? 1 : -1;
 
     const [items, total] = await Promise.all([

@@ -3,11 +3,25 @@ import mongoose, { FilterQuery } from 'mongoose';
 import { Lead, ILead } from '../../models/Lead';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
+import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
 import {
   adminLeadQuerySchema,
   adminUpdateLeadSchema,
   adminAddNoteSchema,
 } from '../leads/leads.validation';
+
+const ALLOWED_LEAD_SORT_FIELDS = [
+  'createdAt',
+  'updatedAt',
+  'fullName',
+  'company',
+  'status',
+  'priority',
+  'urgency',
+  'enquiryType',
+  'lastContactedAt',
+  'closedAt',
+] as const;
 
 export async function listLeads(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -30,8 +44,8 @@ export async function listLeads(req: Request, res: Response, next: NextFunction)
       filter.serviceSlug = query.serviceSlug;
     }
 
-    if (query.search && query.search.trim().length > 0) {
-      const searchRegex = new RegExp(query.search.trim(), 'i');
+    const searchRegex = buildSafeSearchRegex(query.search, 'search');
+    if (searchRegex) {
       filter.$or = [
         { fullName: searchRegex },
         { email: searchRegex },
@@ -41,7 +55,7 @@ export async function listLeads(req: Request, res: Response, next: NextFunction)
     }
 
     const sortOrder = query.order === 'asc' ? 1 : -1;
-    const sortField = query.sort || 'createdAt';
+    const sortField = resolveAllowedSortField(query.sort, ALLOWED_LEAD_SORT_FIELDS, 'createdAt');
 
     const [leads, total] = await Promise.all([
       Lead.find(filter)

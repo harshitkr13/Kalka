@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { Gallery } from '../../models/Gallery';
 import { sendSuccess } from '../../utils/apiResponse';
+import { buildSafeSearchRegex } from '../../utils/querySafety';
 
 export async function getGallery(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -15,8 +16,9 @@ export async function getGallery(req: Request, res: Response, next: NextFunction
     if (featured !== undefined) {
       filter.featured = featured === 'true';
     }
-    if (category) {
-      filter.category = { $regex: new RegExp(category, 'i') };
+    const categoryRegex = buildSafeSearchRegex(category, 'category');
+    if (categoryRegex) {
+      filter.category = { $regex: categoryRegex };
     }
 
     const skip = (page - 1) * limit;

@@ -35,7 +35,7 @@ export async function submitContactEnquiry(req: Request, res: Response, next: Ne
     });
 
     if (recentDuplicate) {
-      logger.info(`[DUPLICATE DETECTED]: Suppressing identical inquiry from ${normalizedEmail}`);
+      logger.info(`[DUPLICATE DETECTED]: Suppressing identical inquiry [ID: ${recentDuplicate._id}]`);
       sendSuccess(
         res,
         {
@@ -70,7 +70,9 @@ export async function submitContactEnquiry(req: Request, res: Response, next: Ne
       notes: [],
     });
 
-    logger.info(`[LEAD CREATED]: Successfully registered inquiry from ${data.fullName} (${data.company}) [ID: ${newLead._id}]`);
+    logger.info(
+      `[LEAD CREATED]: Successfully registered inquiry [ID: ${newLead._id}] (${newLead.enquiryType}, ${newLead.urgency})`
+    );
 
     // 4. Non-blocking Email Notification Sequence
     // Email dispatch failure will NEVER block or invalidate successfully persisted leads

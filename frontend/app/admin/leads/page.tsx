@@ -28,7 +28,7 @@ import { useAdminAuth } from '@/contexts/AdminAuthContext';
 
 export default function AdminLeadsPage() {
   const { user, hasPermission } = useAdminAuth();
-  const canManage = hasPermission('leads:manage') || user?.role === 'SUPER_ADMIN' || user?.role === 'LEAD_MANAGER';
+  const canDelete = hasPermission('leads:delete') || user?.role === 'SUPER_ADMIN';
 
   const [leads, setLeads] = useState<LeadItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -312,7 +312,7 @@ export default function AdminLeadsPage() {
           >
             <Eye className="w-3.5 h-3.5 text-amber-400" />
           </Link>
-          {canManage && (
+          {canDelete && (
             <button
               onClick={() => setDeletingItem(item)}
               className="p-1.5 rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-rose-950/60 hover:border-rose-700 text-slate-400 hover:text-rose-400 transition-colors"

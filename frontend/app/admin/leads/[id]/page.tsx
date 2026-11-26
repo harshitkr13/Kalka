@@ -41,6 +41,7 @@ export default function AdminLeadDetailPage() {
 
   const { user, hasPermission } = useAdminAuth();
   const canManage = hasPermission('leads:manage') || user?.role === 'SUPER_ADMIN' || user?.role === 'LEAD_MANAGER';
+  const canDelete = hasPermission('leads:delete') || user?.role === 'SUPER_ADMIN';
 
   const [lead, setLead] = useState<LeadItem | null>(null);
   const [loading, setLoading] = useState(true);
@@ -193,7 +194,7 @@ export default function AdminLeadDetailPage() {
         backHref="/admin/leads"
         backLabel="Back to Inquiries Docket"
         secondaryAction={
-          canManage ? (
+          canDelete ? (
             <button
               onClick={() => setShowDeleteModal(true)}
               className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-800 bg-rose-950/40 text-rose-300 hover:bg-rose-900/50 text-xs font-mono transition-colors"
@@ -324,32 +325,34 @@ export default function AdminLeadDetailPage() {
               )}
             </div>
 
-            {/* Add Note Form */}
-            <form onSubmit={handleAddNote} className="space-y-3 pt-2">
-              {noteError && (
-                <div className="p-3 rounded bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs">
-                  {noteError}
+            {/* Add Note Form (requires leads:manage) */}
+            {canManage && (
+              <form onSubmit={handleAddNote} className="space-y-3 pt-2">
+                {noteError && (
+                  <div className="p-3 rounded bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs">
+                    {noteError}
+                  </div>
+                )}
+                <textarea
+                  required
+                  rows={3}
+                  value={noteContent}
+                  onChange={(e) => setNoteContent(e.target.value)}
+                  placeholder="Log internal triage notes, call summaries, partner assignments, or next steps..."
+                  className="w-full p-3 bg-slate-950/80 border border-slate-800 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/30"
+                />
+                <div className="flex justify-end">
+                  <button
+                    type="submit"
+                    disabled={submittingNote || !noteContent.trim()}
+                    className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-all disabled:opacity-50"
+                  >
+                    <Send className="w-3.5 h-3.5" />
+                    <span>{submittingNote ? 'Saving...' : 'Add Internal Note'}</span>
+                  </button>
                 </div>
-              )}
-              <textarea
-                required
-                rows={3}
-                value={noteContent}
-                onChange={(e) => setNoteContent(e.target.value)}
-                placeholder="Log internal triage notes, call summaries, partner assignments, or next steps..."
-                className="w-full p-3 bg-slate-950/80 border border-slate-800 rounded-lg text-xs text-white placeholder-slate-500 focus:outline-none focus:border-amber-500/50 focus:ring-1 focus:ring-amber-500/30"
-              />
-              <div className="flex justify-end">
-                <button
-                  type="submit"
-                  disabled={submittingNote || !noteContent.trim()}
-                  className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-amber-500 hover:bg-amber-400 text-slate-950 font-semibold text-xs transition-all disabled:opacity-50"
-                >
-                  <Send className="w-3.5 h-3.5" />
-                  <span>{submittingNote ? 'Saving...' : 'Add Internal Note'}</span>
-                </button>
-              </div>
-            </form>
+              </form>
+            )}
           </div>
 
         </div>

@@ -4,29 +4,41 @@ import { Client } from '../../models/Client';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
+import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
 import {
-  paginationQuerySchema,
+  clientPaginationQuerySchema,
   createClientSchema,
   updateClientSchema,
   clientApprovalSchema,
 } from './admin.validation';
 
+const ALLOWED_CLIENT_SORT_FIELDS = [
+  'displayOrder',
+  'createdAt',
+  'updatedAt',
+  'name',
+  'slug',
+  'industry',
+  'status',
+  'approvalStatus',
+  'featured',
+] as const;
+
 export async function listClients(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const query = paginationQuerySchema.parse(req.query);
+    const query = clientPaginationQuerySchema.parse(req.query);
     const filter: Record<string, unknown> = {};
 
     if (query.status && query.status !== 'all') {
       filter.status = query.status;
     }
 
-    const approvalQuery = req.query.approvalStatus as string | undefined;
-    if (approvalQuery && approvalQuery !== 'all') {
-      filter.approvalStatus = approvalQuery;
+    if (query.approvalStatus && query.approvalStatus !== 'all') {
+      filter.approvalStatus = query.approvalStatus;
     }
 
-    if (query.search) {
-      const searchRegex = new RegExp(query.search.trim(), 'i');
+    const searchRegex = buildSafeSearchRegex(query.search, 'search');
+    if (searchRegex) {
       filter.$or = [
         { name: searchRegex },
         { slug: searchRegex },
@@ -36,7 +48,7 @@ export async function listClients(req: Request, res: Response, next: NextFunctio
     }
 
     const skip = (query.page - 1) * query.limit;
-    const sortField = query.sort || 'displayOrder';
+    const sortField = resolveAllowedSortField(query.sort, ALLOWED_CLIENT_SORT_FIELDS, 'displayOrder');
     const sortOrder = query.order === 'asc' ? 1 : -1;
 
     const [clients, total] = await Promise.all([

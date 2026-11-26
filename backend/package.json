@@ -10,6 +10,7 @@
     "start": "node dist/server.js",
     "seed": "tsx src/utils/seeder.ts",
     "seed:clients": "tsx src/utils/seeder.ts --clients-only",
+    "seed:industries": "tsx src/utils/seeder.ts --industries-only",
     "typecheck": "tsc --noEmit",
     "lint": "eslint . --ext .ts",
     "test": "vitest run"

@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { CaseStudy } from '../../models/CaseStudy';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
+import { buildSafeSearchRegex } from '../../utils/querySafety';
 
 export async function getCaseStudies(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -16,8 +17,9 @@ export async function getCaseStudies(req: Request, res: Response, next: NextFunc
     if (featured !== undefined) {
       filter.featured = featured === 'true';
     }
-    if (industry) {
-      filter.industry = { $regex: new RegExp(industry, 'i') };
+    const industryRegex = buildSafeSearchRegex(industry, 'industry');
+    if (industryRegex) {
+      filter.industry = { $regex: industryRegex };
     }
 
     const skip = (page - 1) * limit;

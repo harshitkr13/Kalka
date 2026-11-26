@@ -4,11 +4,22 @@ import { Gallery } from '../../models/Gallery';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
+import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
 import {
   paginationQuerySchema,
   createGallerySchema,
   updateGallerySchema,
 } from './admin.validation';
+
+const ALLOWED_GALLERY_SORT_FIELDS = [
+  'createdAt',
+  'updatedAt',
+  'title',
+  'category',
+  'displayOrder',
+  'status',
+  'featured',
+] as const;
 
 export async function listGalleryItems(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -23,8 +34,8 @@ export async function listGalleryItems(req: Request, res: Response, next: NextFu
       filter.category = query.category;
     }
 
-    if (query.search) {
-      const searchRegex = new RegExp(query.search.trim(), 'i');
+    const searchRegex = buildSafeSearchRegex(query.search, 'search');
+    if (searchRegex) {
       filter.$or = [
         { title: searchRegex },
         { caption: searchRegex },
@@ -34,7 +45,7 @@ export async function listGalleryItems(req: Request, res: Response, next: NextFu
     }
 
     const skip = (query.page - 1) * query.limit;
-    const sortField = query.sort || 'createdAt';
+    const sortField = resolveAllowedSortField(query.sort, ALLOWED_GALLERY_SORT_FIELDS, 'createdAt');
     const sortOrder = query.order === 'asc' ? 1 : -1;
 
     const [items, total] = await Promise.all([

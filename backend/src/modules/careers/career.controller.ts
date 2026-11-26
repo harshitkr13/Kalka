@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { Career } from '../../models/Career';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
+import { buildSafeSearchRegex } from '../../utils/querySafety';
 
 export async function getCareers(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -12,8 +13,9 @@ export async function getCareers(req: Request, res: Response, next: NextFunction
     };
 
     const filter: Record<string, unknown> = { status: 'published', active: true };
-    if (department) {
-      filter.department = { $regex: new RegExp(department, 'i') };
+    const deptRegex = buildSafeSearchRegex(department, 'department');
+    if (deptRegex) {
+      filter.department = { $regex: deptRegex };
     }
 
     const skip = (page - 1) * limit;

@@ -4,11 +4,23 @@ import { TeamMember } from '../../models/TeamMember';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
+import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
 import {
   paginationQuerySchema,
   createTeamMemberSchema,
   updateTeamMemberSchema,
 } from './admin.validation';
+
+const ALLOWED_TEAM_SORT_FIELDS = [
+  'displayOrder',
+  'createdAt',
+  'updatedAt',
+  'name',
+  'slug',
+  'designation',
+  'status',
+  'featured',
+] as const;
 
 export async function listTeamMembers(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -19,8 +31,8 @@ export async function listTeamMembers(req: Request, res: Response, next: NextFun
       filter.status = query.status;
     }
 
-    if (query.search) {
-      const searchRegex = new RegExp(query.search.trim(), 'i');
+    const searchRegex = buildSafeSearchRegex(query.search, 'search');
+    if (searchRegex) {
       filter.$or = [
         { name: searchRegex },
         { slug: searchRegex },
@@ -30,7 +42,7 @@ export async function listTeamMembers(req: Request, res: Response, next: NextFun
     }
 
     const skip = (query.page - 1) * query.limit;
-    const sortField = query.sort || 'displayOrder';
+    const sortField = resolveAllowedSortField(query.sort, ALLOWED_TEAM_SORT_FIELDS, 'displayOrder');
     const sortOrder = query.order === 'asc' ? 1 : -1;
 
     const [members, total] = await Promise.all([

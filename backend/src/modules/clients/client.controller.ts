@@ -2,6 +2,7 @@ import { Request, Response, NextFunction } from 'express';
 import { Client } from '../../models/Client';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
+import { buildSafeSearchRegex } from '../../utils/querySafety';
 
 export async function getClients(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -19,8 +20,9 @@ export async function getClients(req: Request, res: Response, next: NextFunction
     if (featured !== undefined) {
       filter.featured = featured === 'true';
     }
-    if (industry) {
-      filter.industry = { $regex: new RegExp(industry, 'i') };
+    const industryRegex = buildSafeSearchRegex(industry, 'industry');
+    if (industryRegex) {
+      filter.industry = { $regex: industryRegex };
     }
 
     const skip = (page - 1) * limit;
@@ -29,10 +31,7 @@ export async function getClients(req: Request, res: Response, next: NextFunction
       Client.countDocuments(filter),
     ]);
 
-    const clients = rawClients.map((c: any) => {
-      const { confidentiality: _conf, ...safe } = c;
-      return safe;
-    });
+    const clients = rawClients.map(({ confidentiality: _conf, ...safe }) => safe);
 
     sendSuccess(res, clients, 'Clients retrieved successfully', 200, {
       total,
@@ -58,7 +57,7 @@ export async function getClientBySlug(req: Request, res: Response, next: NextFun
       throw AppError.notFound(`Client not found with slug '${slug}'`);
     }
 
-    const { confidentiality: _conf, ...client } = rawClient as any;
+    const { confidentiality: _conf, ...client } = rawClient;
 
     sendSuccess(res, client, 'Client retrieved successfully');
   } catch (error) {

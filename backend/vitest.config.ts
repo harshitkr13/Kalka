@@ -12,6 +12,8 @@ export default defineConfig({
       GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET || 'mock-google-client-secret-value',
       GOOGLE_CALLBACK_URL: 'http://localhost:5000/api/auth/google/callback',
       FRONTEND_URL: 'http://localhost:3000',
+      CORS_ORIGIN: 'http://localhost:3000,https://kalka-ten.vercel.app',
+      CORS_PREVIEW_ORIGINS: '',
       SESSION_SECRET: process.env.SESSION_SECRET || 'test_session_secret_min_32_characters_long_for_vitest_mocking',
       ADMIN_ALLOWED_EMAILS: 'admin@kalka.co,editor@kalka.co',
     },

@@ -4,6 +4,7 @@ import React, { useEffect, useState, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { CMSPageHeader } from '@/components/admin/cms/CMSPageHeader';
 import { fetchAdminItem, updateAdminItem } from '@/lib/api/adminCms';
+import { useAdminAuth } from '@/contexts/AdminAuthContext';
 
 interface PageProps {
   params: Promise<{ id: string }>;
@@ -12,6 +13,14 @@ interface PageProps {
 export default function AdminEditCareerPage({ params }: PageProps) {
   const { id } = use(params);
   const router = useRouter();
+  const { user, loading: authLoading, hasPermission } = useAdminAuth();
+  const canManage = hasPermission('careers:manage');
+
+  useEffect(() => {
+    if (!authLoading && user && !canManage) {
+      router.replace('/admin/access-denied');
+    }
+  }, [authLoading, user, canManage, router]);
 
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
@@ -32,9 +41,12 @@ export default function AdminEditCareerPage({ params }: PageProps) {
   const [deadline, setDeadline] = useState('');
   const [featured, setFeatured] = useState(false);
   const [displayOrder, setDisplayOrder] = useState(0);
-  const [status, setStatus] = useState<'draft' | 'published' | 'archived'>('published');
+  const [status, setStatus] = useState<'draft' | 'published' | 'closed' | 'archived'>('published');
 
   useEffect(() => {
+    if (authLoading || !user || !canManage) {
+      return;
+    }
     async function loadItem() {
       try {
         const res = await fetchAdminItem<{
@@ -53,7 +65,7 @@ export default function AdminEditCareerPage({ params }: PageProps) {
           deadline?: string;
           featured?: boolean;
           displayOrder?: number;
-          status: 'draft' | 'published' | 'archived';
+          status: 'draft' | 'published' | 'closed' | 'archived';
         }>('careers', id);
 
         if (res.success && res.data) {
@@ -83,7 +95,11 @@ export default function AdminEditCareerPage({ params }: PageProps) {
       }
     }
     loadItem();
-  }, [id]);
+  }, [id, authLoading, user, canManage]);
+
+  if (!authLoading && user && !canManage) {
+    return null;
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -320,12 +336,13 @@ export default function AdminEditCareerPage({ params }: PageProps) {
             </label>
             <select
               value={status}
-              onChange={(e) => setStatus(e.target.value as 'draft' | 'published' | 'archived')}
+              onChange={(e) => setStatus(e.target.value as 'draft' | 'published' | 'closed' | 'archived')}
               className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 text-sm focus:border-amber-500 focus:outline-none"
             >
               <option value="published">Published (Open)</option>
               <option value="draft">Draft</option>
-              <option value="archived">Archived (Closed)</option>
+              <option value="closed">Closed</option>
+              <option value="archived">Archived</option>
             </select>
           </div>
 

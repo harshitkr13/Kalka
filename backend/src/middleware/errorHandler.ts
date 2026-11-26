@@ -15,7 +15,11 @@ export function errorHandler(
     if (err.statusCode >= 500) {
       logger.error(`[AppError ${err.statusCode}] ${err.errorCode}: ${err.message}`);
     }
-    return sendError(res, err.statusCode, err.errorCode, err.message, err.details);
+    const safeMessage =
+      env.NODE_ENV === 'production' && err.statusCode >= 500 && !err.isOperational
+        ? 'Internal server error'
+        : err.message;
+    return sendError(res, err.statusCode, err.errorCode, safeMessage, err.details);
   }
 
   if (err instanceof ZodError) {
