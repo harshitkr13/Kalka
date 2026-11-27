@@ -265,11 +265,104 @@ const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     },
   },
 
+  // Company News
+  {
+    id: 'news:view',
+    name: 'View Company News',
+    description: 'Read access to official Kalka Co. announcements, scheduled releases, and drafts.',
+    category: 'Content',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: true,
+      EDITOR: true,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'news:manage',
+    name: 'Create & Edit Draft News',
+    description: 'Author official company news announcements and edit drafts without public publication.',
+    category: 'Content',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: true,
+      EDITOR: true,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'news:publish',
+    name: 'Publish, Archive & Delete News',
+    description: 'Authority to publish, unpublish, archive, and permanently delete official company news.',
+    category: 'Content',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: true,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+
   // System Administration
+  {
+    id: 'offices:view',
+    name: 'View Office Locations',
+    description: 'Read access to global firm office locations and headquarters designations.',
+    category: 'Administration',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'offices:manage',
+    name: 'Manage Office Locations & HQ Designation',
+    description: 'Create, update, publish, archive, and designate primary headquarters offices.',
+    category: 'Administration',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'users:view',
+    name: 'View Administrator Directory',
+    description: 'Read-only directory view of Google OAuth-provisioned administrative accounts.',
+    category: 'Administration',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
   {
     id: 'users:manage',
     name: 'Manage Users & Roles',
-    description: 'Governance over administrative accounts, credential validation, and role assignment.',
+    description: 'Governance over non-SUPER_ADMIN role assignments and deactivation (self-modification and SUPER_ADMIN demotion/deactivation are disabled via API).',
+    category: 'Administration',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'settings:view',
+    name: 'View Global Website Settings',
+    description: 'Inspect global company identity, contact channels, social links, and SEO defaults.',
     category: 'Administration',
     roles: {
       SUPER_ADMIN: true,
@@ -281,8 +374,8 @@ const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   },
   {
     id: 'settings:manage',
-    name: 'Manage System Settings',
-    description: 'Top-level governance over portal configuration, security policies, and environment parameters.',
+    name: 'Manage Global Website Settings',
+    description: 'Top-level governance over company identity, public contact channels, social links, and SEO defaults (infrastructure secrets stay outside CMS).',
     category: 'Administration',
     roles: {
       SUPER_ADMIN: true,

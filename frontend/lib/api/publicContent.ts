@@ -82,6 +82,46 @@ export interface PublicNewsItem {
   publishedAtIso?: string;
 }
 
+export interface PublicSettingsData {
+  siteName: string;
+  siteTagline: string;
+  siteDescription?: string;
+  contactEmail: string;
+  contactPhone: string;
+  whatsappNumber?: string;
+  businessHours?: string;
+  primaryOffice?: string;
+  socialLinks: {
+    linkedin?: string;
+    twitter?: string;
+    instagram?: string;
+    youtube?: string;
+    facebook?: string;
+  };
+  seoDefaults: {
+    title: string;
+    description: string;
+    ogImage?: string;
+  };
+  isMaintenanceMode: boolean;
+}
+
+export interface PublicOfficeItem {
+  id: string;
+  name: string;
+  city: string;
+  state?: string;
+  postalCode?: string;
+  country: string;
+  address: string;
+  phone?: string;
+  email?: string;
+  businessHours?: string;
+  mapUrl?: string;
+  isHeadquarters: boolean;
+  displayOrder: number;
+}
+
 export interface PublicClientData {
   name: string;
   slug?: string;
@@ -318,7 +358,8 @@ async function readBoundedUtf8Body(res: Response, maxBytes: number): Promise<str
 async function fetchPublicEndpointDirect(
   endpoint: string,
   timeoutMs = PUBLIC_FETCH_TIMEOUT_MS,
-  externalSignal?: AbortSignal
+  externalSignal?: AbortSignal,
+  cacheMode: 'no-store' | 'revalidate' = 'no-store'
 ): Promise<RawFetchOutcome<unknown>> {
   if (timeoutMs <= 0 || externalSignal?.aborted) {
     return { ok: false, reason: 'unavailable' };
@@ -330,8 +371,13 @@ async function fetchPublicEndpointDirect(
   externalSignal?.addEventListener('abort', onExternalAbort, { once: true });
 
   try {
+    const fetchOptions: RequestInit & { next?: { revalidate: number } } =
+      cacheMode === 'revalidate'
+        ? { next: { revalidate: 30 } }
+        : { cache: 'no-store' };
+
     const res = await fetch(`${getApiBaseUrl()}${endpoint}`, {
-      cache: 'no-store',
+      ...fetchOptions,
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
     });
@@ -403,6 +449,11 @@ async function fetchPublicEndpointDirect(
 const fetchPublicEndpointCached = cache(
   async (endpoint: string): Promise<RawFetchOutcome<unknown>> =>
     fetchPublicEndpointDirect(endpoint, PUBLIC_FETCH_TIMEOUT_MS)
+);
+
+const fetchPublicEndpointRevalidated = cache(
+  async (endpoint: string): Promise<RawFetchOutcome<unknown>> =>
+    fetchPublicEndpointDirect(endpoint, PUBLIC_FETCH_TIMEOUT_MS, undefined, 'revalidate')
 );
 
 async function fetchPublicCollection<T>(
@@ -799,8 +850,12 @@ function mapInsight(item: any): PublicInsightItem | null {
 
 function mapNewsItem(item: any): PublicNewsItem | null {
   if (!item || typeof item.slug !== 'string' || typeof item.title !== 'string') return null;
+  if (hasHiddenStatus(item)) return null;
   const publishedObj = item.publishedAt ? new Date(item.publishedAt) : null;
   const validDate = publishedObj && !Number.isNaN(publishedObj.getTime()) ? publishedObj : null;
+  if (validDate && validDate.getTime() > Date.now()) {
+    return null;
+  }
   return {
     id: String(item._id || item.slug),
     slug: item.slug,
@@ -1185,4 +1240,106 @@ export async function getPublicCareerBySlugState(slug: string): Promise<PublicCa
 export async function getPublicCareerBySlug(slug: string): Promise<CareerRole | null> {
   const result = await getPublicCareerBySlugState(slug);
   return result.status === 'found' ? result.role : null;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                  Website Settings & Offices (Phase 2G)                     */
+/* -------------------------------------------------------------------------- */
+
+function mapPublicSettings(raw: unknown): PublicSettingsData | null {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const obj = raw as Record<string, unknown>;
+  const siteName = typeof obj.siteName === 'string' && obj.siteName.trim() ? obj.siteName.trim() : null;
+  const contactEmail =
+    typeof obj.contactEmail === 'string' && obj.contactEmail.trim() ? obj.contactEmail.trim() : null;
+  const contactPhone =
+    typeof obj.contactPhone === 'string' && obj.contactPhone.trim() ? obj.contactPhone.trim() : null;
+  if (!siteName || !contactEmail || !contactPhone) {
+    return null;
+  }
+
+  const rawSocial =
+    obj.socialLinks && typeof obj.socialLinks === 'object' && !Array.isArray(obj.socialLinks)
+      ? (obj.socialLinks as Record<string, unknown>)
+      : {};
+  const rawSeo =
+    obj.seoDefaults && typeof obj.seoDefaults === 'object' && !Array.isArray(obj.seoDefaults)
+      ? (obj.seoDefaults as Record<string, unknown>)
+      : {};
+
+  const optStr = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+
+  return {
+    siteName,
+    siteTagline:
+      optStr(obj.siteTagline) || 'Strategic Communication. Lasting Impact.',
+    siteDescription: optStr(obj.siteDescription),
+    contactEmail,
+    contactPhone,
+    whatsappNumber: optStr(obj.whatsappNumber),
+    businessHours: optStr(obj.businessHours),
+    primaryOffice: optStr(obj.primaryOffice),
+    socialLinks: {
+      linkedin: sanitizePublicExternalUrl(rawSocial.linkedin),
+      twitter: sanitizePublicExternalUrl(rawSocial.twitter),
+      instagram: sanitizePublicExternalUrl(rawSocial.instagram),
+      youtube: sanitizePublicExternalUrl(rawSocial.youtube),
+      facebook: sanitizePublicExternalUrl(rawSocial.facebook),
+    },
+    seoDefaults: {
+      title:
+        optStr(rawSeo.title) ||
+        `${siteName} — ${optStr(obj.siteTagline) || 'Strategic Communication. Lasting Impact.'}`,
+      description:
+        optStr(rawSeo.description) ||
+        'Strategic communications and public relations consultancy.',
+      ogImage: getOptimizedPublicMediaUrl(rawSeo.ogImage, 'hero'),
+    },
+    isMaintenanceMode: Boolean(obj.isMaintenanceMode),
+  };
+}
+
+function mapPublicOffice(raw: any): PublicOfficeItem | null {
+  if (!raw || typeof raw.name !== 'string' || typeof raw.city !== 'string' || typeof raw.address !== 'string') {
+    return null;
+  }
+  if (hasHiddenStatus(raw)) return null;
+  const opt = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : undefined);
+  return {
+    id: String(raw._id || `${raw.name}-${raw.city}`),
+    name: raw.name.trim(),
+    city: raw.city.trim(),
+    state: opt(raw.state),
+    postalCode: opt(raw.postalCode),
+    country: typeof raw.country === 'string' && raw.country.trim() ? raw.country.trim() : 'India',
+    address: raw.address.trim(),
+    phone: opt(raw.phone),
+    email: opt(raw.email),
+    businessHours: opt(raw.businessHours),
+    mapUrl: sanitizePublicExternalUrl(raw.mapUrl),
+    isHeadquarters: Boolean(raw.isHeadquarters),
+    displayOrder: typeof raw.displayOrder === 'number' ? raw.displayOrder : 0,
+  };
+}
+
+export async function getPublicSettingsState(): Promise<PublicItemResult<PublicSettingsData>> {
+  const outcome = await fetchPublicEndpointCached('/settings');
+  if (!outcome.ok) {
+    return { status: 'unavailable' };
+  }
+  const mapped = mapPublicSettings(outcome.data);
+  return mapped ? { status: 'found', data: mapped } : { status: 'unavailable' };
+}
+
+export async function getPublicSettingsForLayout(): Promise<PublicItemResult<PublicSettingsData>> {
+  const outcome = await fetchPublicEndpointRevalidated('/settings');
+  if (!outcome.ok) {
+    return { status: 'unavailable' };
+  }
+  const mapped = mapPublicSettings(outcome.data);
+  return mapped ? { status: 'found', data: mapped } : { status: 'unavailable' };
+}
+
+export async function getPublicOfficesState(): Promise<PublicCollectionResult<PublicOfficeItem>> {
+  return fetchPublicCollection('/offices', mapPublicOffice);
 }

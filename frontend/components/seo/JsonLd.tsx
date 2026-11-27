@@ -1,5 +1,6 @@
 import React from 'react';
 import { companyConfig } from '@/lib/config/company';
+import type { PublicSettingsData } from '@/lib/api/publicContent';
 
 /**
  * Serializes JSON-LD data safely for embedding inside `<script type="application/ld+json">`,
@@ -17,20 +18,44 @@ export function serializeSafeJsonLd(value: unknown): string {
 /**
  * Verified Organization and ProfessionalService Structured Data
  */
-export function OrganizationJsonLd() {
-  const schema = {
+export function OrganizationJsonLd(props: { settings?: PublicSettingsData | null }) {
+  const settings = props.settings;
+  const siteName = settings?.siteName || companyConfig.name;
+  const tagline = settings?.siteTagline || companyConfig.tagline;
+  const email = settings?.contactEmail || companyConfig.email;
+  const rawPhones = settings?.contactPhone
+    ? settings.contactPhone
+        .split('/')
+        .map((p) => p.trim())
+        .filter(Boolean)
+    : companyConfig.phones.map((p) => `+91-${p.raw.slice(0, 5)}-${p.raw.slice(5)}`);
+
+  const ogImage = settings?.seoDefaults?.ogImage
+    ? settings.seoDefaults.ogImage.startsWith('http')
+      ? settings.seoDefaults.ogImage
+      : `https://kalka.co${settings.seoDefaults.ogImage}`
+    : 'https://kalka.co/assets/social/og-default.jpg';
+
+  const sameAs = settings?.socialLinks
+    ? Object.values(settings.socialLinks).filter(
+        (val): val is string => typeof val === 'string' && /^https:\/\//i.test(val)
+      )
+    : [];
+
+  const schema: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'ProfessionalService',
     '@id': 'https://kalka.co/#organization',
-    name: companyConfig.name,
-    legalName: companyConfig.name,
+    name: siteName,
+    legalName: siteName,
     url: 'https://kalka.co',
     logo: 'https://kalka.co/assets/brand/kalka-co-logo.svg',
-    image: 'https://kalka.co/assets/social/og-default.jpg',
+    image: ogImage,
     description:
+      settings?.siteDescription ||
       'Strategic communications and public relations consultancy helping businesses, brands, organizations, and industry leaders build visibility, strengthen reputation, and create lasting impact.',
-    email: companyConfig.email,
-    telephone: companyConfig.phones.map((p) => `+91-${p.raw.slice(0, 5)}-${p.raw.slice(5)}`),
+    email,
+    telephone: rawPhones,
     address: {
       '@type': 'PostalAddress',
       addressLocality: companyConfig.location.city,
@@ -65,13 +90,17 @@ export function OrganizationJsonLd() {
     ],
   };
 
+  if (sameAs.length > 0) {
+    schema.sameAs = sameAs;
+  }
+
   const websiteSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
     '@id': 'https://kalka.co/#website',
     url: 'https://kalka.co',
-    name: companyConfig.name,
-    description: companyConfig.tagline,
+    name: siteName,
+    description: tagline,
     publisher: {
       '@id': 'https://kalka.co/#organization',
     },

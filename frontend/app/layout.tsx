@@ -5,6 +5,8 @@ import { ToastProvider } from '@/components/ui/Toast';
 import { GoogleAnalytics } from '@/components/analytics/GoogleAnalytics';
 import { OrganizationJsonLd } from '@/components/seo/JsonLd';
 import { FloatingWhatsAppButton } from '@/components/ui/FloatingWhatsAppButton';
+import { SiteSettingsProvider } from '@/contexts/SiteSettingsContext';
+import { getPublicSettingsForLayout } from '@/lib/api/publicContent';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -18,70 +20,82 @@ const outfit = Outfit({
   display: 'swap',
 });
 
-export const metadata: Metadata = {
-  metadataBase: new URL('https://kalka.co'),
-  title: {
-    template: '%s | Kalka Co. Media Consultancy',
-    default: 'Kalka Co. Media Consultancy — Strategic Communication. Lasting Impact.',
-  },
-  description:
-    'Kalka Co. Media Consultancy is a premier strategic communications and public relations consultancy helping businesses, brands, organizations and industry leaders build visibility, strengthen reputation and create meaningful engagement.',
-  alternates: {
-    canonical: './',
-  },
-  icons: {
-    icon: [
-      { url: '/assets/brand/favicon.ico', sizes: 'any' },
-      { url: '/assets/brand/favicon.png', type: 'image/png' },
-    ],
-    apple: '/assets/brand/apple-touch-icon.png',
-  },
-  openGraph: {
-    title: 'Kalka Co. Media Consultancy — Strategic Communication. Lasting Impact.',
-    description:
-      'Strategic communications and public relations consultancy focused on helping businesses, brands, organizations and industry leaders build visibility, strengthen reputation and create meaningful engagement.',
-    url: 'https://kalka.co',
-    siteName: 'Kalka Co. Media Consultancy',
-    images: [
-      {
-        url: '/assets/social/og-default.jpg',
-        width: 1731,
-        height: 909,
-        alt: 'Kalka Co. Media Consultancy',
-      },
-    ],
-    locale: 'en_US',
-    type: 'website',
-  },
-  twitter: {
-    card: 'summary_large_image',
-    title: 'Kalka Co. Media Consultancy — Strategic Communication. Lasting Impact.',
-    description:
-      'Strategic communications and public relations consultancy focused on helping businesses, brands, organizations and industry leaders build visibility, strengthen reputation and create meaningful engagement.',
-    images: ['/assets/social/og-default.jpg'],
-  },
-  robots: {
-    index: true,
-    follow: true,
-    googleBot: {
+export async function generateMetadata(): Promise<Metadata> {
+  const settingsState = await getPublicSettingsForLayout();
+  const s = settingsState.status === 'found' ? settingsState.data : null;
+  const siteTitle =
+    s?.seoDefaults?.title || 'Kalka Co. Media Consultancy — Strategic Communication. Lasting Impact.';
+  const siteName = s?.siteName || 'Kalka Co. Media Consultancy';
+  const siteDesc =
+    s?.seoDefaults?.description ||
+    'Kalka Co. Media Consultancy is a premier strategic communications and public relations consultancy helping businesses, brands, organizations and industry leaders build visibility, strengthen reputation and create lasting impact.';
+  const ogImageUrl = s?.seoDefaults?.ogImage || '/assets/social/og-default.jpg';
+
+  return {
+    metadataBase: new URL('https://kalka.co'),
+    title: {
+      template: `%s | ${siteName}`,
+      default: siteTitle,
+    },
+    description: siteDesc,
+    alternates: {
+      canonical: './',
+    },
+    icons: {
+      icon: [
+        { url: '/assets/brand/favicon.ico', sizes: 'any' },
+        { url: '/assets/brand/favicon.png', type: 'image/png' },
+      ],
+      apple: '/assets/brand/apple-touch-icon.png',
+    },
+    openGraph: {
+      title: siteTitle,
+      description: siteDesc,
+      url: 'https://kalka.co',
+      siteName,
+      images: [
+        {
+          url: ogImageUrl,
+          width: 1731,
+          height: 909,
+          alt: siteName,
+        },
+      ],
+      locale: 'en_US',
+      type: 'website',
+    },
+    twitter: {
+      card: 'summary_large_image',
+      title: siteTitle,
+      description: siteDesc,
+      images: [ogImageUrl],
+    },
+    robots: {
       index: true,
       follow: true,
-      'max-video-preview': -1,
-      'max-image-preview': 'large',
-      'max-snippet': -1,
+      googleBot: {
+        index: true,
+        follow: true,
+        'max-video-preview': -1,
+        'max-image-preview': 'large',
+        'max-snippet': -1,
+      },
     },
-  },
-};
+  };
+}
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: {
   children: React.ReactNode;
 }) {
+  const settingsState = await getPublicSettingsForLayout();
+  const resolvedSettings = settingsState.status === 'found' ? settingsState.data : null;
+
   return (
     <html lang="en" className={`scroll-smooth ${inter.variable} ${outfit.variable}`}>
       <head>
-        <OrganizationJsonLd />
+        <OrganizationJsonLd settings={resolvedSettings} />
       </head>
       <body className="min-h-screen bg-white text-slate-900 antialiased font-sans flex flex-col">
         <a
@@ -90,10 +104,12 @@ export default function RootLayout({
         >
           Skip to main content
         </a>
-        <ToastProvider>
-          {children}
-          <FloatingWhatsAppButton />
-        </ToastProvider>
+        <SiteSettingsProvider settings={resolvedSettings}>
+          <ToastProvider>
+            {children}
+            <FloatingWhatsAppButton />
+          </ToastProvider>
+        </SiteSettingsProvider>
         <GoogleAnalytics />
       </body>
     </html>

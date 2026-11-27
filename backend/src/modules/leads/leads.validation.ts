@@ -59,6 +59,10 @@ export const adminAddNoteSchema = z.object({
   content: z.string().trim().min(2, 'Note content must be at least 2 characters').max(2000),
 });
 
+export const adminArchiveLeadSchema = z.object({
+  archived: z.boolean(),
+});
+
 export const adminLeadQuerySchema = z.object({
   page: strictPositiveIntQuery({
     field: 'page',
@@ -72,6 +76,7 @@ export const adminLeadQuerySchema = z.object({
   }).transform((val) => val ?? DEFAULT_ADMIN_LIMIT),
   search: strictQueryString('search', MAX_SEARCH_LENGTH),
   status: z.enum(['all', 'NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'WON', 'LOST', 'CLOSED']).optional().default('all'),
+  archived: z.enum(['active', 'archived', 'all']).optional().default('active'),
   enquiryType: strictQueryString('enquiryType', 50),
   priority: z.enum(['all', 'LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional().default('all'),
   serviceSlug: strictQueryString('serviceSlug', 100),

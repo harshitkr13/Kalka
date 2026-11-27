@@ -42,6 +42,8 @@ import {
   getLeadById,
   updateLead,
   addLeadNote,
+  archiveLead,
+  listAssignableLeadUsers,
   deleteLead,
 } from './adminLead.controller';
 import {
@@ -107,6 +109,27 @@ import {
   updateGalleryItem,
   deleteGalleryItem,
 } from './adminGallery.controller';
+import {
+  listNews,
+  getNewsById,
+  createNews,
+  updateNews,
+  deleteNews,
+} from './adminNews.controller';
+import { getAdminSettings, updateAdminSettings } from './adminSettings.controller';
+import {
+  listAdminOffices,
+  getAdminOfficeById,
+  createAdminOffice,
+  updateAdminOffice,
+  deleteAdminOffice,
+} from './adminOffice.controller';
+import { getDashboardOverview } from './adminDashboard.controller';
+import {
+  listAdminUsers,
+  getAdminUserById,
+  updateAdminUser,
+} from './adminUser.controller';
 
 const router = Router();
 
@@ -121,6 +144,9 @@ router.use(authenticate);
 
 // Enforce trusted origin verification on all authenticated admin mutations
 router.use(csrfOriginProtection);
+
+// 0. Role-Aware Operational Dashboard Overview (Phase 2G)
+router.get('/dashboard', getDashboardOverview);
 
 // 1. Services CMS
 router.get('/services', requirePermission('content:view'), listServices);
@@ -157,10 +183,12 @@ router.post('/categories', requirePermission('content:edit'), createCategory);
 router.patch('/categories/:id', requirePermission('content:edit'), updateCategory);
 router.delete('/categories/:id', requirePermission('content:publish'), deleteCategory);
 
-// 6. Leads & Inquiries Management (Phase 7)
+// 6. Leads & Inquiries Management (Phase 7 + Phase 2G Assignment & Archival)
 router.get('/leads', requirePermission('leads:view'), listLeads);
+router.get('/leads/assignees', requirePermission('leads:manage'), listAssignableLeadUsers);
 router.get('/leads/:id', requirePermission('leads:view'), getLeadById);
 router.patch('/leads/:id', requirePermission('leads:manage'), updateLead);
+router.patch('/leads/:id/archive', requirePermission('leads:manage'), archiveLead);
 router.post('/leads/:id/notes', requirePermission('leads:manage'), addLeadNote);
 router.delete('/leads/:id', requirePermission('leads:delete'), deleteLead);
 
@@ -259,6 +287,29 @@ router.post(
   requirePermission('media:delete'),
   retryDeleteMediaAsset
 );
+
+// 14. Company News & Announcements CMS (Phase 2G)
+router.get('/news', requirePermission('news:view'), listNews);
+router.get('/news/:id', requirePermission('news:view'), getNewsById);
+router.post('/news', requirePermission('news:manage'), createNews);
+router.patch('/news/:id', requirePermission('news:manage'), updateNews);
+router.delete('/news/:id', requirePermission('news:publish'), deleteNews);
+
+// 15. Global Website Settings Singleton (Phase 2G — SUPER_ADMIN only)
+router.get('/settings', requirePermission('settings:view'), getAdminSettings);
+router.patch('/settings', requirePermission('settings:manage'), updateAdminSettings);
+
+// 16. Office Locations CMS (Phase 2G — SUPER_ADMIN only)
+router.get('/offices', requirePermission('offices:view'), listAdminOffices);
+router.get('/offices/:id', requirePermission('offices:view'), getAdminOfficeById);
+router.post('/offices', requirePermission('offices:manage'), createAdminOffice);
+router.patch('/offices/:id', requirePermission('offices:manage'), updateAdminOffice);
+router.delete('/offices/:id', requirePermission('offices:manage'), deleteAdminOffice);
+
+// 17. Admin User Governance Directory (Phase 2G — SUPER_ADMIN only)
+router.get('/users', requirePermission('users:view'), listAdminUsers);
+router.get('/users/:id', requirePermission('users:view'), getAdminUserById);
+router.patch('/users/:id', requirePermission('users:manage'), updateAdminUser);
 
 export const adminRoutes = router;
 

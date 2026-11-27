@@ -66,14 +66,23 @@ export interface LeadItem {
     name: string;
     email: string;
     role: string;
+    active?: boolean;
     avatar?: string;
   };
   notes: LeadNote[];
   consent: boolean;
   lastContactedAt?: string;
   closedAt?: string;
+  isArchived?: boolean;
+  archivedAt?: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export interface LeadAssigneeOption {
+  _id: string;
+  name: string;
+  role: string;
 }
 
 export interface ApiResponse<T> {
@@ -152,6 +161,7 @@ export async function fetchAdminLeads(params?: {
   limit?: number;
   search?: string;
   status?: string;
+  archived?: 'active' | 'archived' | 'all';
   enquiryType?: string;
   priority?: string;
   serviceSlug?: string;
@@ -286,6 +296,80 @@ export async function updateAdminLeadStatus(
   status: string
 ): Promise<ApiResponse<LeadItem>> {
   return updateAdminLead(id, { status });
+}
+
+export async function updateAdminLeadAssignment(
+  id: string,
+  assignedTo: string | null
+): Promise<ApiResponse<LeadItem>> {
+  return updateAdminLead(id, { assignedTo });
+}
+
+export async function fetchLeadAssignees(): Promise<ApiResponse<LeadAssigneeOption[]>> {
+  try {
+    const base = getApiBaseUrl();
+    const res = await fetch(`${base}/admin/leads/assignees`, {
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+    });
+
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      return {
+        success: false,
+        error: body?.error?.message || `HTTP Error ${res.status}`,
+        errorCode: body?.error?.code,
+      };
+    }
+
+    return {
+      success: true,
+      data: Array.isArray(body?.data) ? body.data : [],
+      message: body?.message,
+    };
+  } catch {
+    return {
+      success: false,
+      error: 'Network error occurred while fetching eligible assignees',
+      errorCode: 'NETWORK_ERROR',
+    };
+  }
+}
+
+export async function archiveAdminLead(
+  id: string,
+  archived: boolean
+): Promise<ApiResponse<LeadItem>> {
+  try {
+    const base = getApiBaseUrl();
+    const res = await fetch(`${base}/admin/leads/${id}/archive`, {
+      method: 'PATCH',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ archived }),
+    });
+
+    const body = await res.json().catch(() => null);
+    if (!res.ok) {
+      return {
+        success: false,
+        error: body?.error?.message || `HTTP Error ${res.status}`,
+        errorCode: body?.error?.code,
+      };
+    }
+
+    return {
+      success: true,
+      data: body.data,
+      message: body.message,
+    };
+  } catch {
+    return {
+      success: false,
+      error: 'Network error occurred while updating lead archive status',
+      errorCode: 'NETWORK_ERROR',
+    };
+  }
 }
 
 /**

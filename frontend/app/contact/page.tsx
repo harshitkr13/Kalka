@@ -4,6 +4,9 @@ import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { ContactFormSection } from './ContactFormSection';
+import { getPublicOfficesState, getPublicSettingsState } from '@/lib/api/publicContent';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Contact & Advisory Consultation | Kalka Co. Media Consultancy',
@@ -27,7 +30,13 @@ export const metadata: Metadata = {
   },
 };
 
-export default function ContactPage() {
+export default async function ContactPage() {
+  const [officesState, settingsState] = await Promise.all([
+    getPublicOfficesState(),
+    getPublicSettingsState(),
+  ]);
+  const resolvedSettings = settingsState.status === 'found' ? settingsState.data : null;
+
   return (
     <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-between">
       <Navbar />
@@ -62,11 +71,11 @@ export default function ContactPage() {
 
       {/* Main Interactive Contact Hub */}
       <Suspense fallback={<div className="py-24 text-center text-slate-500 font-mono text-xs">Loading consultation desk...</div>}>
-        <ContactFormSection />
+        <ContactFormSection officesState={officesState} settings={resolvedSettings} />
       </Suspense>
     </main>
 
-    <Footer />
+    <Footer settings={resolvedSettings} />
   </div>
 );
 }

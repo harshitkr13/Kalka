@@ -4,6 +4,9 @@ export type Permission =
   | 'content:view'
   | 'content:edit'
   | 'content:publish'
+  | 'news:view'
+  | 'news:manage'
+  | 'news:publish'
   | 'media:view'
   | 'media:upload'
   | 'media:manage'
@@ -18,13 +21,20 @@ export type Permission =
   | 'applications:download'
   | 'applications:archive'
   | 'applications:delete'
-  | 'users:manage'
-  | 'settings:manage';
+  | 'settings:view'
+  | 'settings:manage'
+  | 'offices:view'
+  | 'offices:manage'
+  | 'users:view'
+  | 'users:manage';
 
 export const ALL_PERMISSIONS: Permission[] = [
   'content:view',
   'content:edit',
   'content:publish',
+  'news:view',
+  'news:manage',
+  'news:publish',
   'media:view',
   'media:upload',
   'media:manage',
@@ -39,8 +49,12 @@ export const ALL_PERMISSIONS: Permission[] = [
   'applications:download',
   'applications:archive',
   'applications:delete',
-  'users:manage',
+  'settings:view',
   'settings:manage',
+  'offices:view',
+  'offices:manage',
+  'users:view',
+  'users:manage',
 ];
 
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
@@ -48,6 +62,9 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'content:view',
     'content:edit',
     'content:publish',
+    'news:view',
+    'news:manage',
+    'news:publish',
     'media:view',
     'media:upload',
     'media:manage',
@@ -62,13 +79,20 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'applications:download',
     'applications:archive',
     'applications:delete',
-    'users:manage',
+    'settings:view',
     'settings:manage',
+    'offices:view',
+    'offices:manage',
+    'users:view',
+    'users:manage',
   ],
   CONTENT_MANAGER: [
     'content:view',
     'content:edit',
     'content:publish',
+    'news:view',
+    'news:manage',
+    'news:publish',
     'media:view',
     'media:upload',
     'media:manage',
@@ -78,6 +102,8 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   EDITOR: [
     'content:view',
     'content:edit',
+    'news:view',
+    'news:manage',
     'media:view',
     'media:upload',
     'careers:view',

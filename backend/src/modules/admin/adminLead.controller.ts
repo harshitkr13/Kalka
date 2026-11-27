@@ -1,6 +1,8 @@
 import { Request, Response, NextFunction } from 'express';
 import mongoose, { FilterQuery } from 'mongoose';
 import { Lead, ILead } from '../../models/Lead';
+import { User } from '../../models/User';
+import { hasPermission } from '../auth/permissions';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
@@ -8,6 +10,7 @@ import {
   adminLeadQuerySchema,
   adminUpdateLeadSchema,
   adminAddNoteSchema,
+  adminArchiveLeadSchema,
 } from '../leads/leads.validation';
 
 const ALLOWED_LEAD_SORT_FIELDS = [
@@ -30,6 +33,12 @@ export async function listLeads(req: Request, res: Response, next: NextFunction)
 
     if (query.status && query.status !== 'all') {
       filter.status = query.status;
+    }
+
+    if (query.archived === 'archived') {
+      filter.isArchived = true;
+    } else if (query.archived === 'active') {
+      filter.isArchived = { $ne: true };
     }
 
     if (query.priority && query.priority !== 'all') {
@@ -59,7 +68,7 @@ export async function listLeads(req: Request, res: Response, next: NextFunction)
 
     const [leads, total] = await Promise.all([
       Lead.find(filter)
-        .populate('assignedTo', 'name email avatar role')
+        .populate('assignedTo', 'name email avatar role active')
         .sort({ [sortField]: sortOrder })
         .skip((query.page - 1) * query.limit)
         .limit(query.limit)
@@ -94,7 +103,7 @@ export async function getLeadById(req: Request, res: Response, next: NextFunctio
     }
 
     const lead = await Lead.findById(id)
-      .populate('assignedTo', 'name email avatar role')
+      .populate('assignedTo', 'name email avatar role active')
       .lean();
 
     if (!lead) {
@@ -121,6 +130,14 @@ export async function updateLead(req: Request, res: Response, next: NextFunction
       throw AppError.notFound(`Lead not found with ID '${id}'`);
     }
 
+    if (lead.isArchived) {
+      throw new AppError(
+        'Archived leads are read-only; restore the lead to active status before modifying triage fields.',
+        409,
+        'LEAD_ARCHIVED'
+      );
+    }
+
     if (body.status !== undefined) {
       lead.status = body.status;
       if (body.status === 'CONTACTED' && !lead.lastContactedAt) {
@@ -139,6 +156,30 @@ export async function updateLead(req: Request, res: Response, next: NextFunction
       if (body.assignedTo === null || body.assignedTo === '') {
         lead.assignedTo = undefined;
       } else if (mongoose.Types.ObjectId.isValid(body.assignedTo)) {
+        const assignee = await User.findById(body.assignedTo)
+          .select('_id active role')
+          .lean();
+        if (!assignee) {
+          throw new AppError(
+            `Assigned administrator not found with ID '${body.assignedTo}'.`,
+            404,
+            'ASSIGNEE_NOT_FOUND'
+          );
+        }
+        if (!assignee.active) {
+          throw new AppError(
+            'Cannot assign lead to an inactive administrator account.',
+            409,
+            'ASSIGNEE_INACTIVE'
+          );
+        }
+        if (!hasPermission(assignee.role, 'leads:manage')) {
+          throw new AppError(
+            `Administrator role '${assignee.role}' is not eligible for lead management assignments.`,
+            422,
+            'ASSIGNEE_INELIGIBLE'
+          );
+        }
         lead.assignedTo = new mongoose.Types.ObjectId(body.assignedTo);
       } else {
         throw new AppError('Invalid assigned user ID format', 400, 'INVALID_IDENTIFIER');
@@ -148,7 +189,7 @@ export async function updateLead(req: Request, res: Response, next: NextFunction
     await lead.save();
 
     const updated = await Lead.findById(id)
-      .populate('assignedTo', 'name email avatar role')
+      .populate('assignedTo', 'name email avatar role active')
       .lean();
 
     sendSuccess(res, updated, 'Lead updated successfully');
@@ -171,6 +212,14 @@ export async function addLeadNote(req: Request, res: Response, next: NextFunctio
       throw AppError.notFound(`Lead not found with ID '${id}'`);
     }
 
+    if (lead.isArchived) {
+      throw new AppError(
+        'Archived leads are read-only; restore the lead to active status before modifying triage fields.',
+        409,
+        'LEAD_ARCHIVED'
+      );
+    }
+
     const user = req.user;
     const authorName = user ? user.name : 'Administrator';
     const authorId = user && mongoose.Types.ObjectId.isValid(user.id)
@@ -187,10 +236,74 @@ export async function addLeadNote(req: Request, res: Response, next: NextFunctio
     await lead.save();
 
     const updated = await Lead.findById(id)
-      .populate('assignedTo', 'name email avatar role')
+      .populate('assignedTo', 'name email avatar role active')
       .lean();
 
     sendSuccess(res, updated, 'Note added successfully');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function listAssignableLeadUsers(
+  _req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const eligibleUsers = await User.find({
+      active: true,
+      role: { $in: ['SUPER_ADMIN', 'LEAD_MANAGER'] },
+    })
+      .select('_id name role')
+      .sort({ name: 1 })
+      .lean();
+
+    sendSuccess(res, eligibleUsers, 'Eligible lead assignees retrieved successfully');
+  } catch (error) {
+    next(error);
+  }
+}
+
+export async function archiveLead(
+  req: Request,
+  res: Response,
+  next: NextFunction
+): Promise<void> {
+  try {
+    const { id } = req.params;
+    if (!mongoose.Types.ObjectId.isValid(id)) {
+      throw new AppError('Invalid lead ID format', 400, 'INVALID_IDENTIFIER');
+    }
+
+    const { archived } = adminArchiveLeadSchema.parse(req.body);
+    const lead = await Lead.findById(id);
+    if (!lead) {
+      throw AppError.notFound(`Lead not found with ID '${id}'`);
+    }
+
+    lead.isArchived = archived;
+    if (archived) {
+      lead.archivedAt = new Date();
+      if (req.user?.id && mongoose.Types.ObjectId.isValid(req.user.id)) {
+        lead.archivedBy = new mongoose.Types.ObjectId(req.user.id);
+      }
+    } else {
+      lead.archivedAt = undefined;
+      lead.archivedBy = undefined;
+    }
+
+    await lead.save();
+
+    const updated = await Lead.findById(id)
+      .populate('assignedTo', 'name email avatar role active')
+      .lean();
+
+    sendSuccess(
+      res,
+      updated,
+      archived ? 'Lead archived successfully' : 'Lead restored successfully'
+    );
   } catch (error) {
     next(error);
   }
@@ -206,6 +319,14 @@ export async function deleteLead(req: Request, res: Response, next: NextFunction
     const lead = await Lead.findByIdAndDelete(id);
     if (!lead) {
       throw AppError.notFound(`Lead not found with ID '${id}'`);
+    }
+
+    if (lead.isArchived) {
+      throw new AppError(
+        'Archived leads are read-only; restore the lead to active status before modifying triage fields.',
+        409,
+        'LEAD_ARCHIVED'
+      );
     }
 
     sendSuccess(res, { id }, 'Lead removed successfully');

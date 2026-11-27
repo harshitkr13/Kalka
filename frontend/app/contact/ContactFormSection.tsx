@@ -22,7 +22,9 @@ import {
   Clock
 } from 'lucide-react';
 import { submitPublicContact, PublicContactResponse } from '@/lib/api/leads';
-import { companyConfig, getVerifiedSocialLinks } from '@/lib/config/company';
+import { companyConfig, getVerifiedSocialLinks, SocialPlatform } from '@/lib/config/company';
+import { useSiteSettings } from '@/contexts/SiteSettingsContext';
+import type { PublicCollectionResult, PublicOfficeItem, PublicSettingsData } from '@/lib/api/publicContent';
 import {
   trackWhatsAppClick,
   trackEmailClick,
@@ -36,8 +38,19 @@ const urgencyLevels = [
   { value: 'crisis', label: 'Acute Crisis Incident (Immediate 60-Minute Activation)' },
 ];
 
-export const ContactFormSection: React.FC = () => {
+export interface ContactFormSectionProps {
+  officesState?: PublicCollectionResult<PublicOfficeItem>;
+  settings?: PublicSettingsData | null;
+}
+
+export const ContactFormSection: React.FC<ContactFormSectionProps> = ({
+  officesState,
+  settings: propSettings,
+}) => {
   const searchParams = useSearchParams();
+  const ctxSettings = useSiteSettings();
+  const resolvedSettings = propSettings !== undefined ? propSettings : ctxSettings;
+  const hasLoadedSettings = resolvedSettings !== null;
 
   // Read URL search params
   const serviceParam = searchParams.get('service');
@@ -64,7 +77,47 @@ export const ContactFormSection: React.FC = () => {
   const [hasTrackedStart, setHasTrackedStart] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<PublicContactResponse | null>(null);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
-  const verifiedSocialLinks = getVerifiedSocialLinks();
+
+  const contactEmail = resolvedSettings?.contactEmail || companyConfig.email;
+  const contactEmailHref = `mailto:${contactEmail}`;
+  const contactPhones = resolvedSettings?.contactPhone
+    ? resolvedSettings.contactPhone
+        .split('/')
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .map((display) => {
+          const clean = display.replace(/[^0-9+]/g, '');
+          return { display, raw: clean, href: `tel:${clean}` };
+        })
+    : companyConfig.phones;
+
+  const waRaw = hasLoadedSettings
+    ? resolvedSettings.whatsappNumber?.trim() || ''
+    : companyConfig.whatsapp.display;
+  const waDigits = waRaw.replace(/[^0-9]/g, '');
+  const waFullDigits = waDigits.length === 10 ? `91${waDigits}` : waDigits;
+  const waDisplay = waRaw || null;
+  const waUrl = waFullDigits
+    ? `https://wa.me/${waFullDigits}?text=${encodeURIComponent(`Hello ${resolvedSettings?.siteName || companyConfig.name}`)}`
+    : null;
+  const waUrgentUrl = waFullDigits
+    ? `https://wa.me/${waFullDigits}?text=${encodeURIComponent('Urgent Consultation Inquiry - Kalka Co')}`
+    : null;
+  const businessHoursDisplay = hasLoadedSettings
+    ? resolvedSettings.businessHours?.trim() || null
+    : companyConfig.businessHours;
+
+  const verifiedSocialLinks: Array<{ platform: SocialPlatform; label: string; url: string }> = resolvedSettings
+    ? (
+        [
+          { platform: 'linkedin' as const, label: 'LinkedIn', url: resolvedSettings.socialLinks?.linkedin },
+          { platform: 'instagram' as const, label: 'Instagram', url: resolvedSettings.socialLinks?.instagram },
+          { platform: 'x' as const, label: 'X (Twitter)', url: resolvedSettings.socialLinks?.twitter },
+          { platform: 'facebook' as const, label: 'Facebook', url: resolvedSettings.socialLinks?.facebook },
+          { platform: 'youtube' as const, label: 'YouTube', url: resolvedSettings.socialLinks?.youtube },
+        ] as Array<{ platform: SocialPlatform; label: string; url?: string }>
+      ).filter((s): s is { platform: SocialPlatform; label: string; url: string } => Boolean(s.url && /^https:\/\//i.test(s.url)))
+    : getVerifiedSocialLinks();
 
   const markFormStarted = () => {
     if (!hasTrackedStart) {
@@ -174,22 +227,24 @@ export const ContactFormSection: React.FC = () => {
 
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3 flex-shrink-0 pt-2 lg:pt-0 border-t lg:border-t-0 border-slate-100 w-full lg:w-auto">
             <a
-              href={companyConfig.phones[0].href}
+              href={contactPhones[0]?.href || companyConfig.phones[0].href}
               className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg bg-navy hover:bg-navy-surface text-white text-xs font-medium tracking-normal transition-colors font-mono shadow-subtle border border-navy"
             >
               <PhoneCall className="w-3.5 h-3.5 text-gold" aria-hidden="true" />
-              <span>Call Hotline: {companyConfig.phones[0].display}</span>
+              <span>Call Hotline: {contactPhones[0]?.display || companyConfig.phones[0].display}</span>
             </a>
-            <a
-              href={companyConfig.whatsapp.urgentUrl}
-              target="_blank"
-              rel="noopener noreferrer"
-              onClick={() => trackWhatsAppClick('contact_priority_desk')}
-              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg bg-white hover:bg-slate-50 text-navy text-xs font-medium tracking-normal transition-colors font-mono border border-slate-300 shadow-subtle"
-            >
-              <MessageSquare className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
-              <span>WhatsApp: {companyConfig.whatsapp.display}</span>
-            </a>
+            {waUrgentUrl && waDisplay && (
+              <a
+                href={waUrgentUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => trackWhatsAppClick('contact_priority_desk')}
+                className="inline-flex items-center justify-center gap-2 px-4 py-2.5 min-h-[44px] rounded-lg bg-white hover:bg-slate-50 text-navy text-xs font-medium tracking-normal transition-colors font-mono border border-slate-300 shadow-subtle"
+              >
+                <MessageSquare className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />
+                <span>WhatsApp: {waDisplay}</span>
+              </a>
+            )}
           </div>
         </div>
 
@@ -305,27 +360,29 @@ export const ContactFormSection: React.FC = () => {
                 </div>
 
                 <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
+                  {waFullDigits && waDisplay && (
+                    <a
+                      href={`https://wa.me/${waFullDigits}?text=${encodeURIComponent(
+                        `Hello Kalka Co. Team, following up regarding advisory enquiry reference: ${submissionResult.reference} for ${formData.organization}.`
+                      )}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      onClick={() => trackWhatsAppClick('contact_confirmation')}
+                      className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium tracking-normal transition-colors shadow-subtle font-mono"
+                    >
+                      <MessageSquare className="w-4 h-4" aria-hidden="true" />
+                      WhatsApp Direct: {waDisplay}
+                    </a>
+                  )}
                   <a
-                    href={`https://wa.me/${companyConfig.whatsapp.number}?text=${encodeURIComponent(
-                      `Hello Kalka Co. Team, following up regarding advisory enquiry reference: ${submissionResult.reference} for ${formData.organization}.`
-                    )}`}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    onClick={() => trackWhatsAppClick('contact_confirmation')}
-                    className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-medium tracking-normal transition-colors shadow-subtle font-mono"
-                  >
-                    <MessageSquare className="w-4 h-4" aria-hidden="true" />
-                    WhatsApp Direct: {companyConfig.whatsapp.display}
-                  </a>
-                  <a
-                    href={`${companyConfig.emailHref}?subject=${encodeURIComponent(
+                    href={`${contactEmailHref}?subject=${encodeURIComponent(
                       `Inquiry Reference ${submissionResult.reference} — ${formData.organization}`
                     )}`}
                     onClick={() => trackEmailClick('contact_confirmation')}
                     className="w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-lg bg-navy hover:bg-navy-surface text-white text-xs font-medium tracking-normal transition-colors border border-navy-border shadow-subtle font-mono"
                   >
                     <Mail className="w-4 h-4 text-gold" aria-hidden="true" />
-                    Email: {companyConfig.email}
+                    Email: {contactEmail}
                   </a>
                 </div>
 
@@ -558,11 +615,11 @@ export const ContactFormSection: React.FC = () => {
                   <div>
                     <span className="block text-slate-300 font-medium text-[11px]">Business Enquiries &amp; Counsel</span>
                     <a
-                      href={companyConfig.emailHref}
+                      href={contactEmailHref}
                       onClick={() => trackEmailClick('contact_sidebar_business')}
                       className="text-white hover:text-gold font-mono break-all font-semibold transition-colors"
                     >
-                      {companyConfig.email}
+                      {contactEmail}
                     </a>
                   </div>
                 </div>
@@ -572,11 +629,11 @@ export const ContactFormSection: React.FC = () => {
                   <div>
                     <span className="block text-slate-300 font-medium text-[11px]">Careers &amp; Talent</span>
                     <a
-                      href={companyConfig.emailHref}
+                      href={contactEmailHref}
                       onClick={() => trackEmailClick('contact_sidebar_careers')}
                       className="text-white hover:text-gold font-mono break-all font-semibold transition-colors"
                     >
-                      {companyConfig.email}
+                      {contactEmail}
                     </a>
                   </div>
                 </div>
@@ -586,8 +643,8 @@ export const ContactFormSection: React.FC = () => {
                   <div>
                     <span className="block text-slate-300 font-medium text-[11px]">Direct Telephones</span>
                     <div className="space-y-1 mt-1 font-mono text-white font-medium">
-                      {companyConfig.phones.map((phone) => (
-                        <a key={phone.raw} href={phone.href} className="block hover:text-gold transition-colors">
+                      {contactPhones.map((phone) => (
+                        <a key={phone.raw || phone.display} href={phone.href} className="block hover:text-gold transition-colors">
                           {phone.display}
                         </a>
                       ))}
@@ -595,29 +652,33 @@ export const ContactFormSection: React.FC = () => {
                   </div>
                 </div>
 
-                <div className="flex items-start gap-3 p-3 rounded-lg bg-navy-surface/50 border border-navy-border/50">
-                  <MessageSquare className="w-4 h-4 text-gold flex-shrink-0 mt-0.5" aria-hidden="true" />
-                  <div>
-                    <span className="block text-slate-300 font-medium text-[11px]">WhatsApp Desk</span>
-                    <a
-                      href={companyConfig.whatsapp.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={() => trackWhatsAppClick('contact_sidebar')}
-                      className="text-white hover:text-gold font-mono font-medium transition-colors"
-                    >
-                      {companyConfig.whatsapp.display}
-                    </a>
+                {waUrl && waDisplay && (
+                  <div className="flex items-start gap-3 p-3 rounded-lg bg-navy-surface/50 border border-navy-border/50">
+                    <MessageSquare className="w-4 h-4 text-gold flex-shrink-0 mt-0.5" aria-hidden="true" />
+                    <div>
+                      <span className="block text-slate-300 font-medium text-[11px]">WhatsApp Desk</span>
+                      <a
+                        href={waUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        onClick={() => trackWhatsAppClick('contact_sidebar')}
+                        className="text-white hover:text-gold font-mono font-medium transition-colors"
+                      >
+                        {waDisplay}
+                      </a>
+                    </div>
                   </div>
-                </div>
+                )}
 
-                <div className="flex items-start gap-3 p-3 rounded-lg bg-navy-surface/50 border border-navy-border/50">
-                  <Clock className="w-4 h-4 text-gold flex-shrink-0 mt-0.5" aria-hidden="true" />
-                  <div>
-                    <span className="block text-slate-300 font-medium text-[11px]">Business Hours</span>
-                    <span className="text-white font-mono font-medium">{companyConfig.businessHours}</span>
+                {businessHoursDisplay && (
+                  <div className="flex items-start gap-3 p-3 rounded-lg bg-navy-surface/50 border border-navy-border/50">
+                    <Clock className="w-4 h-4 text-gold flex-shrink-0 mt-0.5" aria-hidden="true" />
+                    <div>
+                      <span className="block text-slate-300 font-medium text-[11px]">Business Hours</span>
+                      <span className="text-white font-mono font-medium">{businessHoursDisplay}</span>
+                    </div>
                   </div>
-                </div>
+                )}
 
                 {verifiedSocialLinks.length > 0 && (
                   <div className="p-3 rounded-lg bg-navy-surface/50 border border-navy-border/50 space-y-2">
@@ -690,72 +751,145 @@ export const ContactFormSection: React.FC = () => {
               Headquarters &amp; Communications Bureau
             </h2>
             <p className="text-xs sm:text-sm text-slate-600">
-              National operations based in Haryana.
+              Verified active office locations managed through our editorial registry.
             </p>
           </div>
 
-          <div className="max-w-xl mx-auto">
-            <div className="bg-white rounded-xl border border-slate-200/90 shadow-subtle overflow-hidden space-y-6">
-              <div className="relative h-48 sm:h-56 w-full bg-slate-100">
-                <Image
-                  src="/assets/office/office.webp"
-                  alt="Kalka Co. Media Consultancy Headquarters in Faridabad, Haryana"
-                  fill
-                  className="object-cover"
-                  sizes="(max-width: 768px) 100vw, 600px"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-navy-deep/70 via-transparent to-transparent pointer-events-none" />
-                <div className="absolute bottom-3 left-4 right-4 text-white">
-                  <span className="text-[10px] font-mono uppercase tracking-widest text-gold block font-semibold">Strategic Bureau</span>
-                  <span className="text-sm font-serif font-semibold">Faridabad, Haryana</span>
-                </div>
+          {officesState?.status === 'ok' ? (
+            officesState.data.length > 0 ? (
+              <div
+                className={
+                  officesState.data.length === 1
+                    ? 'max-w-xl mx-auto'
+                    : 'grid grid-cols-1 md:grid-cols-2 gap-6 max-w-4xl mx-auto'
+                }
+              >
+                {officesState.data.map((office, idx) => (
+                  <div
+                    key={office.id}
+                    className="bg-white rounded-xl border border-slate-200/90 shadow-subtle overflow-hidden space-y-6"
+                  >
+                    {idx === 0 && (
+                      <div className="relative h-48 sm:h-56 w-full bg-slate-100">
+                        <Image
+                          src="/assets/office/office.webp"
+                          alt={`${office.name} in ${office.city}, ${office.country}`}
+                          fill
+                          className="object-cover"
+                          sizes="(max-width: 768px) 100vw, 600px"
+                        />
+                        <div className="absolute inset-0 bg-gradient-to-t from-navy-deep/70 via-transparent to-transparent pointer-events-none" />
+                        <div className="absolute bottom-3 left-4 right-4 text-white">
+                          <span className="text-[10px] font-mono uppercase tracking-widest text-gold block font-semibold">
+                            {office.isHeadquarters ? 'Primary Bureau' : 'Regional Desk'}
+                          </span>
+                          <span className="text-sm font-serif font-semibold">
+                            {office.city}
+                            {office.state ? `, ${office.state}` : ''}
+                          </span>
+                        </div>
+                      </div>
+                    )}
+
+                    <div className={`p-6 sm:p-7 ${idx === 0 ? 'pt-0' : ''} space-y-5`}>
+                      <div className="space-y-1.5 border-b border-slate-100 pb-4">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-serif text-xl sm:text-2xl font-bold text-navy">
+                            {office.name}
+                          </span>
+                          {office.isHeadquarters && (
+                            <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-navy/5 text-navy font-mono font-bold uppercase tracking-wider shrink-0">
+                              Headquarters
+                            </span>
+                          )}
+                        </div>
+                        <p className="text-xs font-semibold text-gold-ink font-mono">
+                          {office.city}
+                          {office.state ? `, ${office.state}` : ''}
+                          {office.postalCode ? ` ${office.postalCode}` : ''}
+                          {office.country ? ` • ${office.country}` : ''}
+                        </p>
+                      </div>
+
+                      <div className="space-y-3 text-xs text-slate-600">
+                        <div className="flex items-start gap-2 text-navy font-medium">
+                          <MapPin className="w-4 h-4 text-gold-ink flex-shrink-0 mt-0.5" aria-hidden="true" />
+                          <span>{office.address}</span>
+                        </div>
+
+                        {office.mapUrl && (
+                          <div>
+                            <a
+                              href={office.mapUrl}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-navy transition-colors"
+                            >
+                              <ExternalLink className="w-3.5 h-3.5 text-gold-ink" aria-hidden="true" />
+                              <span>View on Maps</span>
+                            </a>
+                          </div>
+                        )}
+
+                        <div className="pt-3 border-t border-slate-100 space-y-1.5 font-mono text-xs text-slate-600">
+                          {(office.businessHours || businessHoursDisplay) && (
+                            <p>
+                              <strong>Business Hours:</strong> {office.businessHours || businessHoursDisplay}
+                            </p>
+                          )}
+                          <p>
+                            <strong>Phones:</strong> {office.phone || contactPhones.map((p) => p.display).join(' / ')}
+                          </p>
+                          <p>
+                            <strong>Email:</strong>{' '}
+                            <span className="text-navy font-semibold break-all">
+                              {office.email || contactEmail}
+                            </span>
+                          </p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ))}
               </div>
-
-              <div className="p-6 sm:p-7 pt-0 space-y-5">
-                <div className="space-y-1.5 border-b border-slate-100 pb-4">
-                  <div className="flex items-center justify-between">
-                    <span className="font-serif text-xl sm:text-2xl font-bold text-navy">
-                      {companyConfig.location.city}
-                    </span>
-                    <span className="text-[10px] px-2.5 py-0.5 rounded-full bg-navy/5 text-navy font-mono font-bold uppercase tracking-wider">
-                      Headquarters
-                    </span>
-                  </div>
-                  <p className="text-xs font-semibold text-gold-ink font-mono">
-                    {companyConfig.location.display}
-                  </p>
-                </div>
-
-                <div className="space-y-3 text-xs text-slate-600">
-                  <div className="flex items-center gap-2 text-navy font-medium">
-                    <MapPin className="w-4 h-4 text-gold-ink flex-shrink-0" aria-hidden="true" />
-                    <span>{companyConfig.location.display}</span>
-                  </div>
-
-                  <div>
-                    <a
-                      href={companyConfig.location.mapsUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1.5 px-3 py-2 min-h-[40px] rounded-lg bg-slate-50 hover:bg-slate-100 border border-slate-200 text-xs font-semibold text-navy transition-colors"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5 text-gold-ink" aria-hidden="true" />
-                      <span>View on Google Maps</span>
-                    </a>
-                  </div>
-
-                  <div className="pt-3 border-t border-slate-100 space-y-1.5 font-mono text-xs text-slate-600">
-                    <p>
-                      <strong>Business Hours:</strong> {companyConfig.businessHours}
-                    </p>
-                    <p><strong>Phones:</strong> {companyConfig.phones[0].display} / {companyConfig.phones[1].display}</p>
-                    <p><strong>WhatsApp:</strong> {companyConfig.whatsapp.display}</p>
-                    <p><strong>Email:</strong> <span className="text-navy font-semibold break-all">{companyConfig.email}</span></p>
-                  </div>
-                </div>
+            ) : (
+              <div className="max-w-xl mx-auto p-8 rounded-xl bg-white border border-slate-200 text-center space-y-3 shadow-subtle">
+                <p className="font-serif text-lg font-bold text-navy">
+                  Direct Advisory Desk Available Online
+                </p>
+                <p className="text-xs text-slate-600 leading-relaxed">
+                  No published physical office locations are currently listed. Reach our desk directly via{' '}
+                  <a href={contactEmailHref} className="text-navy font-semibold underline font-mono break-all">
+                    {contactEmail}
+                  </a>{' '}
+                  or our priority hotline above.
+                </p>
               </div>
+            )
+          ) : (
+            <div className="max-w-xl mx-auto p-8 rounded-xl bg-white border border-slate-200 text-center space-y-3 shadow-subtle">
+              <p className="font-serif text-lg font-bold text-navy">
+                Office Registry Temporarily Unavailable
+              </p>
+              <p className="text-xs text-slate-600 leading-relaxed">
+                Live office directory details could not be loaded right now.
+                {(!hasLoadedSettings || resolvedSettings.primaryOffice?.trim()) && (
+                  <>
+                    {' '}For immediate consultation in{' '}
+                    <span className="font-medium text-navy">
+                      {resolvedSettings?.primaryOffice?.trim() || companyConfig.location.display}
+                    </span>
+                    ,
+                  </>
+                )}{' '}
+                contact{' '}
+                <a href={contactEmailHref} className="text-navy font-semibold underline font-mono break-all">
+                  {contactEmail}
+                </a>
+                .
+              </p>
             </div>
-          </div>
+          )}
         </div>
 
       </div>

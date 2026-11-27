@@ -20,7 +20,9 @@ import {
   Trash2,
   ExternalLink,
   HelpCircle,
-  FileText
+  FileText,
+  Archive,
+  ArchiveRestore,
 } from 'lucide-react';
 import { CMSPageHeader } from '@/components/admin/cms/CMSPageHeader';
 import { DeleteConfirmationModal } from '@/components/admin/cms/DeleteConfirmationModal';
@@ -28,9 +30,13 @@ import {
   fetchAdminLeadById,
   updateAdminLeadStatus,
   updateAdminLeadPriority,
+  updateAdminLeadAssignment,
+  fetchLeadAssignees,
+  archiveAdminLead,
   addAdminLeadNote,
   deleteAdminLead,
-  LeadItem
+  LeadItem,
+  LeadAssigneeOption,
 } from '@/lib/api/leads';
 import { useAdminAuth } from '@/contexts/AdminAuthContext';
 
@@ -47,9 +53,12 @@ export default function AdminLeadDetailPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Status & Priority updating state
+  // Status, Priority, Assignment & Archive updating state
   const [updatingStatus, setUpdatingStatus] = useState(false);
   const [updatingPriority, setUpdatingPriority] = useState(false);
+  const [updatingAssignee, setUpdatingAssignee] = useState(false);
+  const [updatingArchive, setUpdatingArchive] = useState(false);
+  const [assignees, setAssignees] = useState<LeadAssigneeOption[]>([]);
 
   // New note state
   const [noteContent, setNoteContent] = useState('');
@@ -80,7 +89,48 @@ export default function AdminLeadDetailPage() {
 
   useEffect(() => {
     loadLead();
-  }, [loadLead]);
+    if (canManage) {
+      fetchLeadAssignees().then((res) => {
+        if (res.success && res.data) {
+          setAssignees(res.data);
+        }
+      });
+    }
+  }, [loadLead, canManage]);
+
+  const handleAssignmentChange = async (userId: string) => {
+    if (!lead) return;
+    setUpdatingAssignee(true);
+    try {
+      const res = await updateAdminLeadAssignment(lead._id, userId || null);
+      if (res.success && res.data) {
+        setLead(res.data);
+      } else {
+        alert(res.error || 'Failed to assign lead.');
+      }
+    } catch {
+      alert('Network error while assigning lead');
+    } finally {
+      setUpdatingAssignee(false);
+    }
+  };
+
+  const handleArchiveToggle = async () => {
+    if (!lead) return;
+    setUpdatingArchive(true);
+    try {
+      const res = await archiveAdminLead(lead._id, !lead.isArchived);
+      if (res.success && res.data) {
+        setLead(res.data);
+      } else {
+        alert(res.error || 'Failed to update lead archive state');
+      }
+    } catch {
+      alert('Network error updating archive status');
+    } finally {
+      setUpdatingArchive(false);
+    }
+  };
 
   const handleStatusChange = async (newStatus: string) => {
     if (!lead) return;
@@ -194,15 +244,32 @@ export default function AdminLeadDetailPage() {
         backHref="/admin/leads"
         backLabel="Back to Inquiries Docket"
         secondaryAction={
-          canDelete ? (
-            <button
-              onClick={() => setShowDeleteModal(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-800 bg-rose-950/40 text-rose-300 hover:bg-rose-900/50 text-xs font-mono transition-colors"
-            >
-              <Trash2 className="w-3.5 h-3.5" />
-              <span>Purge Dossier</span>
-            </button>
-          ) : undefined
+          <div className="flex items-center gap-2">
+            {canManage && (
+              <button
+                type="button"
+                disabled={updatingArchive}
+                onClick={handleArchiveToggle}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-700 bg-slate-900 hover:bg-slate-800 text-slate-200 text-xs font-mono transition-colors disabled:opacity-50"
+              >
+                {lead.isArchived ? (
+                  <ArchiveRestore className="w-3.5 h-3.5 text-amber-400" />
+                ) : (
+                  <Archive className="w-3.5 h-3.5 text-amber-400" />
+                )}
+                <span>{lead.isArchived ? 'Restore Active' : 'Archive Dossier'}</span>
+              </button>
+            )}
+            {canDelete && (
+              <button
+                onClick={() => setShowDeleteModal(true)}
+                className="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-rose-800 bg-rose-950/40 text-rose-300 hover:bg-rose-900/50 text-xs font-mono transition-colors"
+              >
+                <Trash2 className="w-3.5 h-3.5" />
+                <span>Purge Dossier</span>
+              </button>
+            )}
+          </div>
         }
       />
 
@@ -325,8 +392,8 @@ export default function AdminLeadDetailPage() {
               )}
             </div>
 
-            {/* Add Note Form (requires leads:manage) */}
-            {canManage && (
+            {/* Add Note Form (requires leads:manage, active lead) */}
+            {canManage && !lead.isArchived && (
               <form onSubmit={handleAddNote} className="space-y-3 pt-2">
                 {noteError && (
                   <div className="p-3 rounded bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs">
@@ -440,6 +507,12 @@ export default function AdminLeadDetailPage() {
               Mandate Governance
             </h4>
 
+            {lead.isArchived && (
+              <div className="p-3 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-200 text-xs">
+                This lead is archived and read-only. Restore it to active status to update triage fields or add notes.
+              </div>
+            )}
+
             {/* Lifecycle Status Selector */}
             <div className="space-y-2">
               <label className="text-[10px] font-mono uppercase tracking-wider text-slate-400 font-semibold block">
@@ -447,7 +520,7 @@ export default function AdminLeadDetailPage() {
               </label>
               <select
                 value={lead.status}
-                disabled={!canManage || updatingStatus}
+                disabled={!canManage || updatingStatus || Boolean(lead.isArchived)}
                 onChange={(e) => handleStatusChange(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-950/90 border border-slate-800 rounded-lg text-xs text-white font-mono focus:outline-none focus:border-amber-500/50 disabled:opacity-50"
               >
@@ -469,7 +542,7 @@ export default function AdminLeadDetailPage() {
               </label>
               <select
                 value={lead.priority}
-                disabled={!canManage || updatingPriority}
+                disabled={!canManage || updatingPriority || Boolean(lead.isArchived)}
                 onChange={(e) => handlePriorityChange(e.target.value)}
                 className="w-full px-3 py-2 bg-slate-950/90 border border-slate-800 rounded-lg text-xs text-white font-mono focus:outline-none focus:border-amber-500/50 disabled:opacity-50"
               >
@@ -482,11 +555,46 @@ export default function AdminLeadDetailPage() {
             </div>
 
             {/* Assigned Partner / Desk */}
-            <div className="pt-2 border-t border-slate-800 text-xs space-y-1">
-              <span className="text-[10px] font-mono text-slate-500 uppercase block">Assigned Desk</span>
-              <span className="text-slate-300 font-medium">
-                {lead.assignedTo?.name ? `${lead.assignedTo.name} (${lead.assignedTo.role})` : 'Unassigned Desk'}
-              </span>
+            <div className="pt-2 border-t border-slate-800 text-xs space-y-2">
+              <label className="text-[10px] font-mono text-slate-400 uppercase font-semibold block">
+                Assigned Lead Manager
+              </label>
+              {lead.assignedTo &&
+                (lead.assignedTo.active === false ||
+                  !['SUPER_ADMIN', 'LEAD_MANAGER'].includes(lead.assignedTo.role)) && (
+                  <p className="text-[11px] font-mono text-amber-300 bg-amber-500/10 border border-amber-500/20 rounded px-2.5 py-1.5">
+                    Current assignee ({lead.assignedTo.name}) is {lead.assignedTo.active === false ? 'inactive' : `role ${lead.assignedTo.role}`}; reassign or clear.
+                  </p>
+                )}
+              {canManage && assignees.length > 0 ? (
+                <select
+                  aria-label="Assigned Lead Manager"
+                  value={lead.assignedTo?._id || ''}
+                  disabled={updatingAssignee || Boolean(lead.isArchived)}
+                  onChange={(e) => handleAssignmentChange(e.target.value)}
+                  className="w-full px-3 py-2 bg-slate-950/90 border border-slate-800 rounded-lg text-xs text-white font-mono focus:outline-none focus:border-amber-500/50 disabled:opacity-50"
+                >
+                  <option value="">Unassigned Desk</option>
+                  {lead.assignedTo &&
+                    !assignees.some((u) => u._id === lead.assignedTo?._id) && (
+                      <option value={lead.assignedTo._id}>
+                        {lead.assignedTo.name} ({lead.assignedTo.role} — Unavailable)
+                      </option>
+                    )}
+                  {assignees.map((u) => (
+                    <option key={u._id} value={u._id}>
+                      {u.name} ({u.role})
+                    </option>
+                  ))}
+                </select>
+              ) : (
+                <span className="text-slate-300 font-medium block">
+                  {lead.assignedTo?.name ? `${lead.assignedTo.name} (${lead.assignedTo.role})` : 'Unassigned Desk'}
+                </span>
+              )}
+              {updatingAssignee && (
+                <span className="text-[10px] font-mono text-amber-400 block">Updating assignment...</span>
+              )}
             </div>
 
             {/* Timestamps */}

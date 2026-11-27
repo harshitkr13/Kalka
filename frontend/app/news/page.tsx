@@ -86,6 +86,17 @@ export default async function NewsPage() {
                     className="p-6 bg-slate-50 border border-slate-200 rounded-lg flex flex-col justify-between space-y-4"
                   >
                     <div className="space-y-3">
+                      {item.coverImage && (
+                        <div className="relative h-44 w-full rounded-md overflow-hidden border border-slate-200 bg-slate-100">
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={item.coverImage}
+                            alt={item.title}
+                            loading="lazy"
+                            className="w-full h-full object-cover"
+                          />
+                        </div>
+                      )}
                       <div className="flex items-center justify-between gap-2 text-xs text-slate-500">
                         <span className="font-semibold text-navy uppercase font-mono">
                           {item.category}
