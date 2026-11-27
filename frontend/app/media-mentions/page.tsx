@@ -2,10 +2,13 @@ import type { Metadata } from 'next';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { SectionHeader } from '@/components/editorial/SectionHeader';
+import { CmsUnavailableState } from '@/components/ui/CmsUnavailableState';
 import { Radio } from 'lucide-react';
 import { FinalCta } from '@/sections/home/FinalCta';
-import { getPublicMediaMentions } from '@/lib/api/publicContent';
+import { getPublicMediaMentionsState } from '@/lib/api/publicContent';
 import { companyConfig } from '@/lib/config/company';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Media Coverage & Press | Kalka Co. Media Consultancy',
@@ -30,7 +33,7 @@ export const metadata: Metadata = {
 };
 
 export default async function MediaCoveragePage() {
-  const mentions = await getPublicMediaMentions();
+  const result = await getPublicMediaMentionsState();
 
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col justify-between">
@@ -40,10 +43,10 @@ export default async function MediaCoveragePage() {
         <section className="bg-navy-deep text-white pt-10 pb-12 sm:pt-12 sm:pb-14 lg:pt-14 lg:pb-16 border-b border-navy-border text-left relative overflow-hidden">
           <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8 space-y-4">
             <span className="text-xs font-semibold tracking-wider uppercase text-gold py-1 px-3 rounded-full bg-gold/10 border border-gold/25 inline-block font-mono">
-              Press & Coverage
+              Press &amp; Coverage
             </span>
             <h1 className="font-serif text-3xl sm:text-4xl lg:text-5xl font-bold tracking-tight text-white max-w-4xl leading-[1.15]">
-              Media Coverage & Commentary
+              Media Coverage &amp; Commentary
             </h1>
             <p className="text-base sm:text-lg lg:text-xl text-slate-300 max-w-3xl leading-relaxed font-light">
               Perspectives, citations, and strategic commentary across news periodicals.
@@ -59,11 +62,16 @@ export default async function MediaCoveragePage() {
               description="Selected media features and commentary across business press."
             />
 
-            {mentions.length > 0 ? (
+            {result.status === 'unavailable' ? (
+              <CmsUnavailableState
+                title="Media Mentions Temporarily Unavailable"
+                description="We are unable to retrieve external press archives right now. Please refresh in a moment or contact our communications desk."
+              />
+            ) : result.data.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-                {mentions.map((item, idx) => (
+                {result.data.map((item) => (
                   <div
-                    key={idx}
+                    key={item.id}
                     className="p-6 bg-slate-50 border border-slate-200 rounded-lg flex flex-col justify-between"
                   >
                     <div>
@@ -105,7 +113,6 @@ export default async function MediaCoveragePage() {
             )}
           </div>
         </section>
-
 
         <FinalCta />
       </main>

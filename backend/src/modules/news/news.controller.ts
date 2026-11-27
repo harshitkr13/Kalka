@@ -13,7 +13,11 @@ export async function getNews(req: Request, res: Response, next: NextFunction): 
       page?: number;
     };
 
-    const filter: Record<string, unknown> = { status: 'published' };
+    const now = new Date();
+    const filter: Record<string, unknown> = {
+      status: 'published',
+      $or: [{ publishedAt: { $lte: now } }, { publishedAt: { $exists: false } }, { publishedAt: null }],
+    };
     if (featured !== undefined) {
       filter.featured = featured === 'true';
     }
@@ -42,7 +46,12 @@ export async function getNews(req: Request, res: Response, next: NextFunction): 
 export async function getNewsBySlug(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { slug } = req.params;
-    const news = await News.findOne({ slug: slug.toLowerCase(), status: 'published' }).lean();
+    const now = new Date();
+    const news = await News.findOne({
+      slug: slug.toLowerCase(),
+      status: 'published',
+      $or: [{ publishedAt: { $lte: now } }, { publishedAt: { $exists: false } }, { publishedAt: null }],
+    }).lean();
 
     if (!news) {
       throw AppError.notFound(`News item not found with slug '${slug}'`);

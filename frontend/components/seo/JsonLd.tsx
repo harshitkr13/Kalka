@@ -2,6 +2,19 @@ import React from 'react';
 import { companyConfig } from '@/lib/config/company';
 
 /**
+ * Serializes JSON-LD data safely for embedding inside `<script type="application/ld+json">`,
+ * neutralizing HTML script breakout vectors like `</script>`.
+ */
+export function serializeSafeJsonLd(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
+
+/**
  * Verified Organization and ProfessionalService Structured Data
  */
 export function OrganizationJsonLd() {
@@ -68,11 +81,11 @@ export function OrganizationJsonLd() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+        dangerouslySetInnerHTML={{ __html: serializeSafeJsonLd(schema) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }}
+        dangerouslySetInnerHTML={{ __html: serializeSafeJsonLd(websiteSchema) }}
       />
     </>
   );
@@ -124,7 +137,7 @@ export function ArticleJsonLd({
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+      dangerouslySetInnerHTML={{ __html: serializeSafeJsonLd(schema) }}
     />
   );
 }
@@ -171,7 +184,7 @@ export function JobPostingJsonLd({
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+      dangerouslySetInnerHTML={{ __html: serializeSafeJsonLd(schema) }}
     />
   );
 }
@@ -198,7 +211,7 @@ export function BreadcrumbJsonLd({
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+      dangerouslySetInnerHTML={{ __html: serializeSafeJsonLd(schema) }}
     />
   );
 }

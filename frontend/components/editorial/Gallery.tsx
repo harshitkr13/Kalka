@@ -43,6 +43,9 @@ export const Gallery: React.FC<GalleryProps> = ({ items, className }) => {
                   src={item.imageUrl}
                   alt={item.title}
                   fill
+                  unoptimized={
+                    item.imageUrl.startsWith('http://') || item.imageUrl.startsWith('https://')
+                  }
                   className="object-cover group-hover:scale-105 transition-transform duration-500"
                   sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
                 />
@@ -94,6 +97,10 @@ export const Gallery: React.FC<GalleryProps> = ({ items, className }) => {
                   src={selectedItem.imageUrl}
                   alt={selectedItem.title}
                   fill
+                  unoptimized={
+                    selectedItem.imageUrl.startsWith('http://') ||
+                    selectedItem.imageUrl.startsWith('https://')
+                  }
                   className="object-contain"
                   sizes="(max-width: 1200px) 100vw, 1000px"
                 />

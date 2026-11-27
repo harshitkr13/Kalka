@@ -3,15 +3,38 @@ import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { SectionHeader } from '@/components/editorial/SectionHeader';
 import { IndustryCard } from '@/components/cards/IndustryCard';
-import { industriesData } from '@/lib/content/industries';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { CmsUnavailableState } from '@/components/ui/CmsUnavailableState';
+import { getPublicIndustriesState } from '@/lib/api/publicContent';
 import { FinalCta } from '@/sections/home/FinalCta';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Industry Practices & Sectors | Kalka Co. Media Consultancy',
   description: 'Sector-specific public relations, communications governance, and crisis advisory for real estate, corporate, technology, and healthcare institutions.',
+  alternates: {
+    canonical: '/industries',
+  },
+  openGraph: {
+    title: 'Industry Practices & Sectors | Kalka Co. Media Consultancy',
+    description: 'Sector-specific public relations, communications governance, and crisis advisory for real estate, corporate, technology, and healthcare institutions.',
+    url: 'https://kalka.co/industries',
+    siteName: 'Kalka Co. Media Consultancy',
+    type: 'website',
+    images: ['/assets/social/og-default.jpg'],
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'Industry Practices & Sectors | Kalka Co. Media Consultancy',
+    description: 'Sector-specific public relations, communications governance, and crisis advisory.',
+    images: ['/assets/social/og-default.jpg'],
+  },
 };
 
-export default function IndustriesPage() {
+export default async function IndustriesPage() {
+  const result = await getPublicIndustriesState();
+
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col justify-between">
       <Navbar />
@@ -39,18 +62,31 @@ export default function IndustriesPage() {
               description="Explore how Kalka Co. tailors narrative positioning and reputation insulation to the distinct demands of your market."
             />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {industriesData.map((ind) => (
-                <IndustryCard
-                  key={ind.slug}
-                  title={ind.name}
-                  sectorTag={ind.sectorTag}
-                  description={ind.heroExcerpt}
-                  featured={ind.featured}
-                  href={`/industries/${ind.slug}`}
-                />
-              ))}
-            </div>
+            {result.status === 'unavailable' ? (
+              <CmsUnavailableState
+                title="Industry Practices Temporarily Unavailable"
+                description="We are unable to retrieve published sector practices right now. Please refresh in a moment or contact our advisory desk."
+              />
+            ) : result.data.length === 0 ? (
+              <EmptyState
+                title="Industry Practices Coming Soon"
+                description="Published industry sector dossiers are currently being updated in the advisory catalog."
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                {result.data.map((ind) => (
+                  <IndustryCard
+                    key={ind.slug}
+                    title={ind.name}
+                    sectorTag={ind.sectorTag}
+                    description={ind.heroExcerpt}
+                    featured={ind.featured}
+                    imageSrc={ind.heroImage}
+                    href={`/industries/${ind.slug}`}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </section>
 

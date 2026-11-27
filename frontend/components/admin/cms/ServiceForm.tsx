@@ -9,6 +9,8 @@ import { PublishControls } from './PublishControls';
 export interface ServiceFormData {
   name: string;
   slug: string;
+  category?: string;
+  tagline?: string;
   shortDescription: string;
   description: string;
   heroImage: string;
@@ -40,6 +42,8 @@ export const ServiceForm: React.FC<ServiceFormProps> = ({
   const [formData, setFormData] = useState<ServiceFormData>({
     name: initialData?.name || '',
     slug: initialData?.slug || '',
+    category: initialData?.category || '',
+    tagline: initialData?.tagline || '',
     shortDescription: initialData?.shortDescription || '',
     description: initialData?.description || '',
     heroImage: initialData?.heroImage || '',
@@ -64,6 +68,8 @@ export const ServiceForm: React.FC<ServiceFormProps> = ({
       setFormData({
         name: initialData.name || '',
         slug: initialData.slug || '',
+        category: initialData.category || '',
+        tagline: initialData.tagline || '',
         shortDescription: initialData.shortDescription || '',
         description: initialData.description || '',
         heroImage: initialData.heroImage || '',
@@ -241,6 +247,34 @@ export const ServiceForm: React.FC<ServiceFormProps> = ({
             error={formErrors.slug}
             isExistingItem={isEditing}
           />
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <FormField
+            label="Practice Category (Optional)"
+            description="Classification label rendered on cards and practice headers (e.g. Core Practice, Emergency Advisory)."
+          >
+            <input
+              type="text"
+              value={formData.category || ''}
+              onChange={(e) => updateField('category', e.target.value)}
+              placeholder="e.g. Core Practice"
+              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500/50"
+            />
+          </FormField>
+
+          <FormField
+            label="Practice Tagline (Optional)"
+            description="Subheadline displayed on the practice detail hero banner."
+          >
+            <input
+              type="text"
+              value={formData.tagline || ''}
+              onChange={(e) => updateField('tagline', e.target.value)}
+              placeholder="e.g. Precision media architecture and earned authority."
+              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500/50"
+            />
+          </FormField>
         </div>
 
         <FormField

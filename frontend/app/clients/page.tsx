@@ -4,8 +4,11 @@ import { Footer } from '@/components/layout/Footer';
 import { SectionHeader } from '@/components/editorial/SectionHeader';
 import { ShieldCheck } from 'lucide-react';
 import { Tilt } from '@/components/core/tilt';
-import { getPublicClients } from '@/lib/api/publicContent';
+import { CmsUnavailableState } from '@/components/ui/CmsUnavailableState';
+import { getPublicClientsState } from '@/lib/api/publicContent';
 import { FinalCta } from '@/sections/home/FinalCta';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Clients & Associated Organizations | Kalka Co. Media Consultancy',
@@ -30,7 +33,8 @@ export const metadata: Metadata = {
 };
 
 export default async function ClientsPage() {
-  const clients = await getPublicClients();
+  const result = await getPublicClientsState();
+  const clients = result.status === 'ok' ? result.data : [];
 
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col justify-between">
@@ -59,7 +63,12 @@ export default async function ClientsPage() {
               description="Associated organizations and clients where public representation is maintained."
             />
 
-            {clients.length > 0 ? (
+            {result.status === 'unavailable' ? (
+              <CmsUnavailableState
+                title="Client Portfolio Temporarily Unavailable"
+                description="We are unable to retrieve approved client representation records right now. Please refresh shortly."
+              />
+            ) : clients.length > 0 ? (
               <>
                 <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
                   {clients.map((client, idx) => (

@@ -3,8 +3,11 @@ import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { SectionHeader } from '@/components/editorial/SectionHeader';
 import { Users } from 'lucide-react';
+import { CmsUnavailableState } from '@/components/ui/CmsUnavailableState';
 import { FinalCta } from '@/sections/home/FinalCta';
-import { getPublicTeamMembers } from '@/lib/api/publicContent';
+import { getPublicTeamMembersState } from '@/lib/api/publicContent';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Advisory Leadership | Kalka Co. Media Consultancy',
@@ -12,7 +15,8 @@ export const metadata: Metadata = {
 };
 
 export default async function TeamPage() {
-  const team = await getPublicTeamMembers();
+  const result = await getPublicTeamMembersState();
+  const team = result.status === 'ok' ? result.data : [];
 
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col justify-between">
@@ -41,7 +45,12 @@ export default async function TeamPage() {
               description="Guiding corporate and media relations mandates."
             />
 
-            {team.length > 0 ? (
+            {result.status === 'unavailable' ? (
+              <CmsUnavailableState
+                title="Leadership Directory Temporarily Unavailable"
+                description="We are unable to retrieve published leadership profiles right now. Please refresh shortly."
+              />
+            ) : team.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
                 {team.map((member, idx) => (
                   <div

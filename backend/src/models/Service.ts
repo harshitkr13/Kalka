@@ -9,6 +9,8 @@ export interface IProcessStep {
 export interface IService extends Document {
   name: string;
   slug: string;
+  category?: string;
+  tagline?: string;
   shortDescription: string;
   description: string;
   heroImage?: string;
@@ -28,6 +30,8 @@ const ServiceSchema = new Schema<IService>(
   {
     name: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
+    category: { type: String, trim: true },
+    tagline: { type: String, trim: true },
     shortDescription: { type: String, required: true, trim: true },
     description: { type: String, required: true, trim: true },
     heroImage: { type: String, trim: true },

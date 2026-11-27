@@ -19,6 +19,7 @@ export interface BlogFormData {
   slug: string;
   subtitle: string;
   excerpt: string;
+  pullQuote?: string;
   content: string;
   author: AuthorInfo;
   category: string;
@@ -56,6 +57,7 @@ export const BlogForm: React.FC<BlogFormProps> = ({
     slug: initialData?.slug || '',
     subtitle: initialData?.subtitle || '',
     excerpt: initialData?.excerpt || '',
+    pullQuote: initialData?.pullQuote || '',
     content: initialData?.content || '',
     author: {
       name: initialData?.author?.name || 'Kalka Co. Editorial Board',
@@ -101,6 +103,7 @@ export const BlogForm: React.FC<BlogFormProps> = ({
         slug: initialData.slug || '',
         subtitle: initialData.subtitle || '',
         excerpt: initialData.excerpt || '',
+        pullQuote: initialData.pullQuote || '',
         content: initialData.content || '',
         author: {
           name: initialData.author?.name || 'Kalka Co. Editorial Board',
@@ -311,6 +314,20 @@ export const BlogForm: React.FC<BlogFormProps> = ({
             onChange={(e) => updateField('excerpt', e.target.value)}
             placeholder="When organizational crisis coincides with fragmented digital commentary, standard press releases fail..."
             className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500/50 resize-none"
+          />
+        </FormField>
+
+        <FormField
+          label="Editorial Pull Quote (Optional)"
+          description="Highlighted executive quote callout rendered above the article body (max 500 characters)."
+        >
+          <input
+            type="text"
+            maxLength={500}
+            value={formData.pullQuote || ''}
+            onChange={(e) => updateField('pullQuote', e.target.value)}
+            placeholder="e.g. Silence during acute scrutiny is never perceived as neutrality..."
+            className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500/50"
           />
         </FormField>
       </div>

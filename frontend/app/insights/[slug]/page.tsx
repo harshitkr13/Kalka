@@ -1,61 +1,95 @@
 import { notFound } from 'next/navigation';
 import type { Metadata } from 'next';
 import Link from 'next/link';
+import Image from 'next/image';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Badge } from '@/components/ui/Badge';
+import { CmsUnavailableState } from '@/components/ui/CmsUnavailableState';
+import { SafeMarkdown } from '@/components/editorial/SafeMarkdown';
 import { FinalCta } from '@/sections/home/FinalCta';
-import { insightsData } from '@/lib/content/insights';
+import { getPublicInsightBySlugState } from '@/lib/api/publicContent';
 import { Calendar, Clock, User, Quote, ArrowLeft } from 'lucide-react';
 import { ArticleJsonLd } from '@/components/seo/JsonLd';
+
+export const dynamic = 'force-dynamic';
 
 interface Props {
   params: Promise<{ slug: string }>;
 }
 
-export async function generateStaticParams() {
-  return insightsData.map((i) => ({ slug: i.slug }));
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const insight = insightsData.find((i) => i.slug === slug);
-  if (!insight) return { title: 'Article Not Found | Kalka Co.' };
+  const lookup = await getPublicInsightBySlugState(slug);
 
+  if (lookup.status === 'not_found') {
+    return { title: 'Article Not Found | Kalka Co.' };
+  }
+  if (lookup.status === 'unavailable') {
+    return { title: 'Article Temporarily Unavailable | Kalka Co.' };
+  }
+
+  const insight = lookup.data;
   const canonicalUrl = `/insights/${slug}`;
+  const title = insight.seoTitle || `${insight.title} | Kalka Co. Insights`;
+  const description = insight.seoDescription || insight.summary;
+  const ogImage = insight.coverImage || '/assets/social/og-default.jpg';
 
   return {
-    title: `${insight.title} | Kalka Co. Insights`,
-    description: insight.summary,
+    title,
+    description,
     alternates: {
       canonical: canonicalUrl,
     },
     openGraph: {
-      title: `${insight.title} | Kalka Co. Insights`,
-      description: insight.summary,
+      title,
+      description,
       url: `https://kalka.co${canonicalUrl}`,
-      images: ['/assets/social/og-default.jpg'],
+      images: [ogImage],
       type: 'article',
-      publishedTime: insight.publishedDate,
+      publishedTime: insight.publishedAtIso,
       authors: [insight.author],
     },
     twitter: {
       card: 'summary_large_image',
-      title: `${insight.title} | Kalka Co. Insights`,
-      description: insight.summary,
-      images: ['/assets/social/og-default.jpg'],
+      title,
+      description,
+      images: [ogImage],
     },
   };
 }
 
 export default async function InsightDetailPage({ params }: Props) {
   const { slug } = await params;
-  const insight = insightsData.find((i) => i.slug === slug);
+  const lookup = await getPublicInsightBySlugState(slug);
 
-  if (!insight) {
+  if (lookup.status === 'not_found') {
     notFound();
   }
+
+  if (lookup.status === 'unavailable') {
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-between">
+        <Navbar />
+        <main id="main-content" className="flex-1 flex items-center justify-center py-20 px-4">
+          <CmsUnavailableState
+            title="Article Temporarily Unavailable"
+            description="We are unable to retrieve this insight right now. Please refresh in a moment or return to the insights archive."
+            backHref="/insights"
+            backLabel="Return to All Insights"
+          />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  const insight = lookup.data;
+  const isExternalCover = Boolean(
+    insight.coverImage &&
+      (insight.coverImage.startsWith('http://') || insight.coverImage.startsWith('https://'))
+  );
 
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col justify-between">
@@ -63,8 +97,10 @@ export default async function InsightDetailPage({ params }: Props) {
       <ArticleJsonLd
         title={insight.title}
         description={insight.summary}
+        datePublished={insight.publishedAtIso}
         url={`https://kalka.co/insights/${slug}`}
         authorName={insight.author}
+        imageUrl={insight.coverImage}
       />
 
       <main id="main-content" className="flex-1">
@@ -87,9 +123,11 @@ export default async function InsightDetailPage({ params }: Props) {
               {insight.title}
             </h1>
 
-            <p className="text-base sm:text-lg lg:text-xl text-slate-300 leading-relaxed font-light">
-              {insight.subtitle}
-            </p>
+            {(insight.subtitle || insight.summary) && (
+              <p className="text-base sm:text-lg lg:text-xl text-slate-300 leading-relaxed font-light">
+                {insight.subtitle || insight.summary}
+              </p>
+            )}
 
             {/* Metadata Bar */}
             <div className="flex flex-wrap items-center gap-6 pt-4 border-t border-navy-border/60 text-xs text-slate-400">
@@ -106,43 +144,65 @@ export default async function InsightDetailPage({ params }: Props) {
                 {insight.readTime}
               </span>
             </div>
+
+            {insight.coverImage && (
+              <div className="relative w-full h-64 sm:h-96 rounded-xl overflow-hidden mt-6 border border-white/10 shadow-2xl">
+                <Image
+                  src={insight.coverImage}
+                  alt={insight.title}
+                  fill
+                  unoptimized={isExternalCover}
+                  className="object-cover"
+                  priority
+                  sizes="(max-width: 1024px) 100vw, 896px"
+                />
+              </div>
+            )}
           </div>
         </section>
 
-        {/* Article Body */}
+        {/* Article Body (Zero-unsafe-HTML Markdown Rendering) */}
         <article className="py-12 sm:py-16 lg:py-20 bg-white border-b border-slate-200 text-left">
           <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-            {/* Pull Quote */}
             {insight.pullQuote && (
               <div className="p-8 border-l-4 border-gold bg-slate-50 rounded-r space-y-3">
-                <Quote className="w-6 h-6 text-gold-dark" />
+                <Quote className="w-6 h-6 text-gold-dark" aria-hidden="true" />
                 <p className="font-serif text-xl sm:text-2xl text-navy italic leading-snug">
                   &ldquo;{insight.pullQuote}&rdquo;
                 </p>
               </div>
             )}
 
-            {/* Body Sections */}
-            <div className="space-y-10">
-              {insight.content.map((sec, idx) => (
-                <div key={idx} className="space-y-4">
-                  <h2 className="font-serif text-2xl font-semibold text-navy">
-                    {sec.heading}
-                  </h2>
-                  {sec.paragraphs.map((p, pIdx) => (
-                    <p key={pIdx} className="text-base sm:text-lg text-slate-700 leading-relaxed font-light">
-                      {p}
-                    </p>
-                  ))}
-                </div>
-              ))}
-            </div>
+            {insight.markdownContent ? (
+              <SafeMarkdown content={insight.markdownContent} />
+            ) : (
+              <div className="space-y-10">
+                {insight.content.map((sec, idx) => (
+                  <div key={idx} className="space-y-4">
+                    <h2 className="font-serif text-2xl font-semibold text-navy">
+                      {sec.heading}
+                    </h2>
+                    {sec.paragraphs.map((p, pIdx) => (
+                      <p
+                        key={pIdx}
+                        className="text-base sm:text-lg text-slate-700 leading-relaxed font-light"
+                      >
+                        {p}
+                      </p>
+                    ))}
+                  </div>
+                ))}
+              </div>
+            )}
 
             {/* Tags & Return */}
             <div className="pt-8 border-t border-slate-200 flex flex-wrap items-center justify-between gap-4">
               <div className="flex flex-wrap gap-2">
                 {insight.tags.map((tag) => (
-                  <span key={tag} className="text-xs px-2.5 py-1 rounded bg-slate-100 text-slate-600 font-medium">
+                  <span
+                    key={tag}
+                    className="text-xs px-2.5 py-1 rounded bg-slate-100 text-slate-600 font-medium"
+                  >
                     #{tag}
                   </span>
                 ))}

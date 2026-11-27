@@ -45,6 +45,8 @@ export const clientPaginationQuerySchema = paginationQuerySchema.extend({
 export const createServiceSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(100),
   slug: z.string().regex(slugRegex, 'Slug must be lowercase alphanumeric with hyphens'),
+  category: z.string().trim().max(80).optional(),
+  tagline: z.string().trim().max(240).optional(),
   shortDescription: z.string().min(10, 'Short description must be at least 10 characters').max(300),
   description: z.string().min(20, 'Full description must be at least 20 characters'),
   heroImage: z.string().optional(),
@@ -73,7 +75,11 @@ export const updateServiceSchema = createServiceSchema.partial();
 export const createIndustrySchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(100),
   slug: z.string().regex(slugRegex, 'Slug must be lowercase alphanumeric with hyphens'),
+  sectorTag: z.string().trim().max(80).optional(),
+  heroExcerpt: z.string().trim().max(320).optional(),
   description: z.string().min(10, 'Description must be at least 10 characters'),
+  keyChallenges: z.array(z.string().trim().min(1)).optional().default([]),
+  strategicApproach: z.string().trim().optional(),
   heroImage: z.string().optional(),
   relatedServices: z.array(z.string().trim().min(1)).optional().default([]),
   caseStudies: z.array(z.string().trim().min(1)).optional().default([]),
@@ -123,6 +129,7 @@ export const createBlogSchema = z.object({
   slug: z.string().regex(slugRegex, 'Slug must be lowercase alphanumeric with hyphens'),
   subtitle: z.string().optional(),
   excerpt: z.string().min(10, 'Excerpt must be at least 10 characters').max(400),
+  pullQuote: z.string().trim().max(500).optional(),
   content: z.string().min(20, 'Content must be at least 20 characters'),
   author: z.object({
     name: z.string().min(2, 'Author name is required'),

@@ -3,7 +3,11 @@ import { Schema, model, Document } from 'mongoose';
 export interface IIndustry extends Document {
   name: string;
   slug: string;
+  sectorTag?: string;
+  heroExcerpt?: string;
   description: string;
+  keyChallenges?: string[];
+  strategicApproach?: string;
   heroImage?: string;
   relatedServices: string[];
   caseStudies: string[];
@@ -20,7 +24,11 @@ const IndustrySchema = new Schema<IIndustry>(
   {
     name: { type: String, required: true, trim: true },
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
+    sectorTag: { type: String, trim: true },
+    heroExcerpt: { type: String, trim: true },
     description: { type: String, required: true, trim: true },
+    keyChallenges: [{ type: String, trim: true }],
+    strategicApproach: { type: String, trim: true },
     heroImage: { type: String, trim: true },
     relatedServices: [{ type: String, trim: true }],
     caseStudies: [{ type: String, trim: true }],

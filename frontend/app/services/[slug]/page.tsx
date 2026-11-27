@@ -7,9 +7,15 @@ import { Footer } from '@/components/layout/Footer';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Button } from '@/components/ui/Button';
 import { Badge } from '@/components/ui/Badge';
+import { CmsUnavailableState } from '@/components/ui/CmsUnavailableState';
 import { FinalCta } from '@/sections/home/FinalCta';
-import { servicesData } from '@/lib/content/services';
-import { ArrowRight, CheckCircle2, Layers, Compass } from 'lucide-react';
+import {
+  getPublicIndustriesState,
+  getPublicServiceBySlugState,
+} from '@/lib/api/publicContent';
+import { CheckCircle2, ArrowRight } from 'lucide-react';
+
+export const dynamic = 'force-dynamic';
 
 const serviceImageMap: Record<string, string> = {
   'public-relations': '/assets/work/newsroom.webp',
@@ -27,27 +33,32 @@ interface Props {
   params: Promise<{ slug: string }>;
 }
 
-export async function generateStaticParams() {
-  return servicesData.map((s) => ({ slug: s.slug }));
-}
-
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const service = servicesData.find((s) => s.slug === slug);
-  if (!service) return { title: 'Service Not Found | Kalka Co.' };
+  const lookup = await getPublicServiceBySlugState(slug);
 
+  if (lookup.status === 'not_found') {
+    return { title: 'Service Not Found | Kalka Co.' };
+  }
+  if (lookup.status === 'unavailable') {
+    return { title: 'Advisory Practice Temporarily Unavailable | Kalka Co.' };
+  }
+
+  const service = lookup.data;
   const canonicalUrl = `/services/${slug}`;
-  const imageUrl = serviceImageMap[slug] || '/assets/social/og-default.jpg';
+  const imageUrl = service.heroImage || serviceImageMap[slug] || '/assets/social/og-default.jpg';
+  const title = service.seoTitle || `${service.name} — Advisory Practice | Kalka Co.`;
+  const description = service.seoDescription || service.shortDescription;
 
   return {
-    title: `${service.name} — Advisory Practice | Kalka Co.`,
-    description: service.shortDescription,
+    title,
+    description,
     alternates: {
       canonical: canonicalUrl,
     },
     openGraph: {
-      title: `${service.name} — Advisory Practice | Kalka Co.`,
-      description: service.shortDescription,
+      title,
+      description,
       url: `https://kalka.co${canonicalUrl}`,
       images: [
         {
@@ -59,8 +70,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     },
     twitter: {
       card: 'summary_large_image',
-      title: `${service.name} — Advisory Practice | Kalka Co.`,
-      description: service.shortDescription,
+      title,
+      description,
       images: [imageUrl],
     },
   };
@@ -68,11 +79,39 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function ServiceDetailPage({ params }: Props) {
   const { slug } = await params;
-  const service = servicesData.find((s) => s.slug === slug);
+  const [lookup, industriesResult] = await Promise.all([
+    getPublicServiceBySlugState(slug),
+    getPublicIndustriesState(),
+  ]);
 
-  if (!service) {
+  if (lookup.status === 'not_found') {
     notFound();
   }
+
+  if (lookup.status === 'unavailable') {
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-between">
+        <Navbar />
+        <main id="main-content" className="flex-1 flex items-center justify-center py-20 px-4">
+          <CmsUnavailableState
+            title="Advisory Practice Temporarily Unavailable"
+            description="We are unable to retrieve live practice details right now. Please refresh shortly or contact our advisory desk."
+            backHref="/services"
+            backLabel="Return to Services"
+          />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  const service = lookup.data;
+  const heroVisual = service.heroImage || serviceImageMap[slug];
+  const isExternalVisual = Boolean(
+    heroVisual && (heroVisual.startsWith('http://') || heroVisual.startsWith('https://'))
+  );
+
+  const publishedIndustries = industriesResult.status === 'ok' ? industriesResult.data : [];
 
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col justify-between">
@@ -101,9 +140,11 @@ export default async function ServiceDetailPage({ params }: Props) {
               {service.name}
             </h1>
 
-            <p className="text-base sm:text-lg lg:text-xl text-slate-300 max-w-3xl leading-relaxed font-light">
-              {service.tagline}
-            </p>
+            {service.tagline && (
+              <p className="text-base sm:text-lg lg:text-xl text-slate-300 max-w-3xl leading-relaxed font-light">
+                {service.tagline}
+              </p>
+            )}
           </div>
         </section>
 
@@ -117,63 +158,100 @@ export default async function ServiceDetailPage({ params }: Props) {
                   Practice Overview
                 </span>
                 <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-navy leading-tight">
-                  Strategic Scope & Narrative Impact
+                  Strategic Scope &amp; Narrative Impact
                 </h2>
-                <p className="text-base sm:text-lg text-slate-700 leading-relaxed font-light">
+                <p className="text-base sm:text-lg text-slate-700 leading-relaxed font-light whitespace-pre-line">
                   {service.fullDescription}
                 </p>
 
-                <div className="pt-6 border-t border-slate-200 space-y-4">
-                  <h3 className="font-serif text-xl font-semibold text-navy">
-                    Core Practice Capabilities
-                  </h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                    {service.capabilities.map((cap) => (
-                      <div key={cap} className="flex items-start gap-2.5 p-3 rounded bg-slate-50 border border-slate-200 text-sm font-medium text-slate-800">
-                        <CheckCircle2 className="w-4 h-4 text-gold shrink-0 mt-0.5" />
-                        <span>{cap}</span>
-                      </div>
-                    ))}
+                {service.capabilities.length > 0 && (
+                  <div className="pt-6 border-t border-slate-200 space-y-4">
+                    <h3 className="font-serif text-xl font-semibold text-navy">
+                      Core Practice Capabilities
+                    </h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                      {service.capabilities.map((cap) => (
+                        <div
+                          key={cap}
+                          className="flex items-start gap-2.5 p-3 rounded bg-slate-50 border border-slate-200 text-sm font-medium text-slate-800"
+                        >
+                          <CheckCircle2 className="w-4 h-4 text-gold shrink-0 mt-0.5" />
+                          <span>{cap}</span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
-                </div>
+                )}
               </div>
 
               {/* Right Sidebar */}
               <div className="lg:col-span-5 space-y-6">
-                {serviceImageMap[slug] && (
+                {heroVisual && (
                   <div className="relative h-56 w-full rounded-lg overflow-hidden border border-slate-200 shadow-sm bg-slate-100">
                     <Image
-                      src={serviceImageMap[slug]}
+                      src={heroVisual}
                       alt={`${service.name} practice at Kalka Co.`}
                       fill
+                      unoptimized={isExternalVisual}
                       className="object-cover"
                       sizes="(max-width: 1024px) 100vw, 400px"
                       priority
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-navy-deep/60 via-transparent to-transparent pointer-events-none" />
                     <div className="absolute bottom-3 left-4 right-4 text-white">
-                      <span className="text-xs font-mono uppercase tracking-wider text-gold block font-semibold">Advisory Practice</span>
+                      <span className="text-xs font-mono uppercase tracking-wider text-gold block font-semibold">
+                        Advisory Practice
+                      </span>
                       <span className="text-sm font-serif font-semibold">{service.name}</span>
                     </div>
                   </div>
                 )}
 
                 <div className="p-8 rounded bg-slate-50 border border-slate-200 space-y-6">
-                  <h3 className="font-serif text-xl font-semibold text-navy">
-                    Related Sector Practices
-                  </h3>
-                  <p className="text-xs text-slate-500 leading-relaxed">
-                    This advisory capability is frequently deployed across our marquee sector practices:
-                  </p>
-                  <div className="space-y-2">
-                    {service.relatedIndustries.map((ind) => (
-                      <div key={ind} className="p-3 bg-white border border-slate-200 rounded text-xs font-semibold text-navy">
-                        {ind}
-                      </div>
-                    ))}
-                  </div>
+                  {service.relatedIndustries.length > 0 && (
+                    <>
+                      <h3 className="font-serif text-xl font-semibold text-navy">
+                        Related Sector Practices
+                      </h3>
+                      <p className="text-xs text-slate-500 leading-relaxed">
+                        This advisory capability is frequently deployed across our sector practices:
+                      </p>
+                      <div className="space-y-2">
+                        {service.relatedIndustries.map((indRef) => {
+                          const normalized = indRef.trim().toLowerCase();
+                          const matchedIndustry = publishedIndustries.find(
+                            (pub) =>
+                              pub.slug.toLowerCase() === normalized ||
+                              pub.name.toLowerCase() === normalized
+                          );
 
-                  <div className="pt-4 border-t border-slate-200">
+                          if (matchedIndustry) {
+                            return (
+                              <Link
+                                key={indRef}
+                                href={`/industries/${matchedIndustry.slug}`}
+                                className="flex items-center justify-between p-3 bg-white border border-slate-200 rounded text-xs font-semibold text-navy hover:border-gold hover:text-gold-dark transition-colors"
+                              >
+                                <span>{matchedIndustry.name}</span>
+                                <ArrowRight className="w-3.5 h-3.5 text-gold-dark" />
+                              </Link>
+                            );
+                          }
+
+                          return (
+                            <div
+                              key={indRef}
+                              className="p-3 bg-white border border-slate-200 rounded text-xs font-semibold text-navy"
+                            >
+                              {indRef}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </>
+                  )}
+
+                  <div className={service.relatedIndustries.length > 0 ? 'pt-4 border-t border-slate-200' : ''}>
                     <Link
                       href={`/contact?service=${encodeURIComponent(service.slug)}&serviceName=${encodeURIComponent(service.name)}`}
                       className="block w-full"
@@ -189,35 +267,37 @@ export default async function ServiceDetailPage({ params }: Props) {
           </div>
         </section>
 
-        {/* Four-Stage Process */}
-        <section className="py-20 lg:py-28 bg-slate-50/60 border-b border-slate-200 text-left">
-          <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
-            <div>
-              <span className="text-xs font-semibold uppercase tracking-widest text-gold-dark block mb-2">
-                Execution Methodology
-              </span>
-              <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-navy">
-                How We Deliver {service.name}
-              </h2>
-            </div>
+        {/* Methodology Process */}
+        {service.process.length > 0 && (
+          <section className="py-20 lg:py-28 bg-slate-50/60 border-b border-slate-200 text-left">
+            <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
+              <div>
+                <span className="text-xs font-semibold uppercase tracking-widest text-gold-dark block mb-2">
+                  Execution Methodology
+                </span>
+                <h2 className="font-serif text-3xl sm:text-4xl font-semibold text-navy">
+                  How We Deliver {service.name}
+                </h2>
+              </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-              {service.process.map((step) => (
-                <div key={step.step} className="p-6 bg-white border border-slate-200 rounded space-y-3">
-                  <span className="font-serif text-2xl font-bold text-gold-dark">
-                    {step.step}
-                  </span>
-                  <h4 className="font-serif text-lg font-semibold text-navy">
-                    {step.title}
-                  </h4>
-                  <p className="text-xs text-slate-600 leading-relaxed">
-                    {step.description}
-                  </p>
-                </div>
-              ))}
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+                {service.process.map((step) => (
+                  <div key={`${step.step}-${step.title}`} className="p-6 bg-white border border-slate-200 rounded space-y-3">
+                    <span className="font-serif text-2xl font-bold text-gold-dark">
+                      {step.step}
+                    </span>
+                    <h4 className="font-serif text-lg font-semibold text-navy">
+                      {step.title}
+                    </h4>
+                    <p className="text-xs text-slate-600 leading-relaxed">
+                      {step.description}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
+        )}
 
         <FinalCta />
       </main>
