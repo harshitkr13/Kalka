@@ -310,3 +310,95 @@ export const updateGallerySchema = z
     };
   });
 
+// Career Applications & Recruitment Workflow Validation (Phase 2D)
+const isoDateOnlyRegex = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidIsoCalendarDate(val: string | undefined): boolean {
+  if (!val) return true;
+  if (!isoDateOnlyRegex.test(val)) return false;
+  const [y, m, d] = val.split('-').map(Number);
+  const parsed = new Date(Date.UTC(y, m - 1, d));
+  return (
+    parsed.getUTCFullYear() === y &&
+    parsed.getUTCMonth() === m - 1 &&
+    parsed.getUTCDate() === d
+  );
+}
+
+export const adminApplicationQuerySchema = z.object({
+  page: strictPositiveIntQuery({
+    field: 'page',
+    defaultValue: DEFAULT_ADMIN_PAGE,
+    max: MAX_PAGE_NUMBER,
+  }).transform((val) => val ?? DEFAULT_ADMIN_PAGE),
+  limit: strictPositiveIntQuery({
+    field: 'limit',
+    defaultValue: DEFAULT_ADMIN_LIMIT,
+    max: MAX_PAGE_LIMIT,
+  }).transform((val) => val ?? DEFAULT_ADMIN_LIMIT),
+  search: strictQueryString('search', MAX_SEARCH_LENGTH),
+  careerId: strictQueryString('careerId', 50),
+  status: z
+    .enum([
+      'all',
+      'RECEIVED',
+      'UNDER_REVIEW',
+      'SHORTLISTED',
+      'INTERVIEW_SCHEDULED',
+      'SELECTED',
+      'REJECTED',
+    ])
+    .optional()
+    .default('all'),
+  archived: z.enum(['all', 'active', 'archived']).optional().default('active'),
+  fromDate: strictQueryString('fromDate', 20).refine(
+    isValidIsoCalendarDate,
+    { message: 'fromDate must be a valid calendar date in YYYY-MM-DD format' }
+  ),
+  toDate: strictQueryString('toDate', 20).refine(
+    isValidIsoCalendarDate,
+    { message: 'toDate must be a valid calendar date in YYYY-MM-DD format' }
+  ),
+  sort: strictQueryString('sort', 50),
+  order: z.enum(['asc', 'desc']).optional().default('desc'),
+});
+
+export const adminUpdateApplicationStatusSchema = z.object({
+  status: z.enum([
+    'RECEIVED',
+    'UNDER_REVIEW',
+    'SHORTLISTED',
+    'INTERVIEW_SCHEDULED',
+    'SELECTED',
+    'REJECTED',
+  ]),
+  expectedCurrentStatus: z
+    .enum([
+      'RECEIVED',
+      'UNDER_REVIEW',
+      'SHORTLISTED',
+      'INTERVIEW_SCHEDULED',
+      'SELECTED',
+      'REJECTED',
+    ])
+    .optional(),
+  reason: z.string().trim().max(500).optional(),
+  confirmReopen: z.boolean().optional().default(false),
+});
+
+export const adminAddApplicationNoteSchema = z.object({
+  content: z.string().trim().min(2, 'Note content must be at least 2 characters').max(2000),
+});
+
+export const adminArchiveApplicationSchema = z.object({
+  archived: z.boolean(),
+});
+
+export const adminDeleteApplicationSchema = z.object({
+  confirmPermanentDelete: z.literal(true, {
+    errorMap: () => ({
+      message: 'Explicit confirmation (confirmPermanentDelete: true) is required to delete an application',
+    }),
+  }),
+});
+

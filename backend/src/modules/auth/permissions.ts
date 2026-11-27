@@ -9,6 +9,11 @@ export type Permission =
   | 'leads:delete'
   | 'careers:view'
   | 'careers:manage'
+  | 'applications:view'
+  | 'applications:manage'
+  | 'applications:download'
+  | 'applications:archive'
+  | 'applications:delete'
   | 'users:manage'
   | 'settings:manage';
 
@@ -21,6 +26,11 @@ export const ALL_PERMISSIONS: Permission[] = [
   'leads:delete',
   'careers:view',
   'careers:manage',
+  'applications:view',
+  'applications:manage',
+  'applications:download',
+  'applications:archive',
+  'applications:delete',
   'users:manage',
   'settings:manage',
 ];
@@ -35,6 +45,11 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'leads:delete',
     'careers:view',
     'careers:manage',
+    'applications:view',
+    'applications:manage',
+    'applications:download',
+    'applications:archive',
+    'applications:delete',
     'users:manage',
     'settings:manage',
   ],
@@ -57,6 +72,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   HR_MANAGER: [
     'careers:view',
     'careers:manage',
+    'applications:view',
+    'applications:manage',
+    'applications:download',
+    'applications:archive',
   ],
 };
 

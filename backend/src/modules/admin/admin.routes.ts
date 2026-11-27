@@ -80,6 +80,15 @@ import {
   deleteCareer,
 } from './adminCareer.controller';
 import {
+  listCareerApplications,
+  getCareerApplicationById,
+  updateCareerApplicationStatus,
+  addCareerApplicationNote,
+  archiveCareerApplication,
+  downloadCareerApplicationResume,
+  deleteCareerApplication,
+} from './adminApplication.controller';
+import {
   listGalleryItems,
   getGalleryItemById,
   createGalleryItem,
@@ -178,6 +187,35 @@ router.get('/careers/:id', requirePermission('careers:view'), getCareerById);
 router.post('/careers', requirePermission('careers:manage'), createCareer);
 router.patch('/careers/:id', requirePermission('careers:manage'), updateCareer);
 router.delete('/careers/:id', requirePermission('careers:manage'), deleteCareer);
+
+// 11B. Career Applications & Recruitment Workflow (Phase 2D)
+router.get('/career-applications', requirePermission('applications:view'), listCareerApplications);
+router.get('/career-applications/:id', requirePermission('applications:view'), getCareerApplicationById);
+router.patch(
+  '/career-applications/:id/status',
+  requirePermission('applications:manage'),
+  updateCareerApplicationStatus
+);
+router.post(
+  '/career-applications/:id/notes',
+  requirePermission('applications:manage'),
+  addCareerApplicationNote
+);
+router.patch(
+  '/career-applications/:id/archive',
+  requirePermission('applications:archive'),
+  archiveCareerApplication
+);
+router.get(
+  '/career-applications/:id/resume',
+  requirePermission('applications:download'),
+  downloadCareerApplicationResume
+);
+router.delete(
+  '/career-applications/:id',
+  requirePermission('applications:delete'),
+  deleteCareerApplication
+);
 
 // 12. Media Assets & Gallery CMS (Phase 8)
 router.get('/gallery', requirePermission('content:view'), listGalleryItems);

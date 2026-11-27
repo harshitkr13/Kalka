@@ -27,3 +27,19 @@ export const contactSubmissionLimiter = rateLimit({
     );
   },
 });
+
+export const careerApplicationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: env.NODE_ENV === 'test' ? 50 : 5, // max 5 application submissions per IP per 15 minutes in production
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, _res, next) => {
+    next(
+      new AppError(
+        'Too many application submissions from this address. Please wait a few minutes before trying again.',
+        429,
+        'RATE_LIMIT_EXCEEDED'
+      )
+    );
+  },
+});

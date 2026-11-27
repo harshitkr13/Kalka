@@ -22,6 +22,11 @@ export default defineConfig({
       NOTIFICATION_RECEIVER_EMAIL: 'kalkacomediaconsultancy@gmail.com',
       EMAIL_REPLY_TO: 'kalkacomediaconsultancy@gmail.com',
       HR_NOTIFICATION_EMAIL: 'kalkacomediaconsultancy@gmail.com',
+      RESUME_STORAGE_PROVIDER: 'disabled',
+      R2_ACCOUNT_ID: '',
+      R2_ACCESS_KEY_ID: '',
+      R2_SECRET_ACCESS_KEY: '',
+      R2_BUCKET_NAME: '',
     },
   },
 });

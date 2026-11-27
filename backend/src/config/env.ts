@@ -154,7 +154,57 @@ const envSchema = z.object({
     'HR_NOTIFICATION_EMAIL',
     'kalkacomediaconsultancy@gmail.com'
   ),
+
+  // Phase 2D: Private Resume Storage (Cloudflare R2 S3-compatible / disabled by default)
+  RESUME_STORAGE_PROVIDER: z
+    .enum(['disabled', 'r2', 'memory-test'])
+    .optional()
+    .default('disabled'),
+  R2_ACCOUNT_ID: z.string().trim().optional().default(''),
+  R2_ACCESS_KEY_ID: z.string().trim().optional().default(''),
+  R2_SECRET_ACCESS_KEY: z.string().trim().optional().default(''),
+  R2_BUCKET_NAME: z.string().trim().optional().default(''),
 }).superRefine((data, ctx) => {
+  if (data.RESUME_STORAGE_PROVIDER === 'memory-test' && data.NODE_ENV === 'production') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['RESUME_STORAGE_PROVIDER'],
+      message: 'memory-test storage provider is prohibited in production',
+    });
+  }
+
+  if (data.RESUME_STORAGE_PROVIDER === 'r2') {
+    const requiredR2Fields: Array<['R2_ACCOUNT_ID' | 'R2_ACCESS_KEY_ID' | 'R2_SECRET_ACCESS_KEY' | 'R2_BUCKET_NAME', string]> = [
+      ['R2_ACCOUNT_ID', data.R2_ACCOUNT_ID],
+      ['R2_ACCESS_KEY_ID', data.R2_ACCESS_KEY_ID],
+      ['R2_SECRET_ACCESS_KEY', data.R2_SECRET_ACCESS_KEY],
+      ['R2_BUCKET_NAME', data.R2_BUCKET_NAME],
+    ];
+    for (const [field, val] of requiredR2Fields) {
+      if (!val || /[\r\n\0\s]/.test(val)) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [field],
+          message: `${field} is required and must be valid when RESUME_STORAGE_PROVIDER=r2`,
+        });
+      }
+    }
+    if (data.R2_ACCOUNT_ID && !/^[a-zA-Z0-9_-]+$/.test(data.R2_ACCOUNT_ID)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['R2_ACCOUNT_ID'],
+        message: 'R2_ACCOUNT_ID must contain only alphanumeric, hyphen, or underscore characters',
+      });
+    }
+    if (data.R2_BUCKET_NAME && !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(data.R2_BUCKET_NAME)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['R2_BUCKET_NAME'],
+        message: 'R2_BUCKET_NAME must be a valid lowercase S3/R2 bucket name (3-63 chars)',
+      });
+    }
+  }
+
   if (!data.EMAIL_ENABLED) {
     return;
   }

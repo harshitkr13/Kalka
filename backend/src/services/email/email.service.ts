@@ -3,6 +3,7 @@ import { env } from '../../config/env';
 import { logger } from '../../utils/logger';
 import {
   CareerApplicationNotificationPayload,
+  CareerApplicationNotificationReport,
   EmailRuntimeConfig,
   EmailSendResult,
   LeadNotificationPayload,
@@ -11,6 +12,7 @@ import {
 } from './email.types';
 import {
   buildAdminLeadNotification,
+  buildCandidateApplicationAcknowledgement,
   buildCareerApplicationNotification,
   buildVisitorAcknowledgement,
   OFFICIAL_CONTACT_EMAIL,
@@ -438,7 +440,93 @@ export class EmailService {
   }
 
   /**
-   * Prepared HR notification dispatcher for Phase 2D career application flow.
+   * Dispatches HR notification and candidate confirmation independently for a persisted career application.
+   */
+  async dispatchCareerApplicationNotifications(
+    payload: CareerApplicationNotificationPayload
+  ): Promise<CareerApplicationNotificationReport> {
+    const config = this.getConfig();
+    const hrMail = buildCareerApplicationNotification({
+      applicationReferenceId: payload.applicationReferenceId,
+      roleTitle: payload.roleTitle,
+      department: payload.department,
+      fullName: payload.fullName,
+      submittedAt: payload.submittedAt,
+      adminPortalUrl: payload.adminPortalUrl,
+    });
+    const candidateMail = buildCandidateApplicationAcknowledgement(payload, config.replyToEmail);
+    const refSegment = payload.applicationReferenceId
+      ? sanitizeSingleLine(payload.applicationReferenceId)
+      : undefined;
+
+    const hrPromise = this.sendEmail({
+      to: config.hrNotificationEmail,
+      subject: hrMail.subject,
+      html: hrMail.html,
+      text: hrMail.text,
+      from: config.fromEmail,
+      replyTo: config.replyToEmail,
+      idempotencyKey: refSegment ? `career-hr-${refSegment}` : undefined,
+    });
+
+    const candidatePromise = payload.email
+      ? this.sendEmail({
+          to: payload.email,
+          subject: candidateMail.subject,
+          html: candidateMail.html,
+          text: candidateMail.text,
+          from: config.fromEmail,
+          replyTo: config.replyToEmail,
+          idempotencyKey: refSegment ? `career-candidate-${refSegment}` : undefined,
+        })
+      : Promise.resolve<EmailSendResult>({
+          status: 'INVALID_CONFIG',
+          accepted: false,
+          error: 'Candidate email address missing',
+        });
+
+    const [hrOutcome, candidateOutcome] = await Promise.allSettled([hrPromise, candidatePromise]);
+
+    const hrNotification: EmailSendResult =
+      hrOutcome.status === 'fulfilled'
+        ? hrOutcome.value
+        : {
+            status: 'NETWORK_OR_TIMEOUT',
+            accepted: false,
+            error:
+              hrOutcome.reason instanceof Error
+                ? hrOutcome.reason.message
+                : 'HR notification failed',
+          };
+
+    const candidateAcknowledgement: EmailSendResult =
+      candidateOutcome.status === 'fulfilled'
+        ? candidateOutcome.value
+        : {
+            status: 'NETWORK_OR_TIMEOUT',
+            accepted: false,
+            error:
+              candidateOutcome.reason instanceof Error
+                ? candidateOutcome.reason.message
+                : 'Candidate acknowledgement failed',
+          };
+
+    return { hrNotification, candidateAcknowledgement };
+  }
+
+  /**
+   * Fail-safe career application notification entry point. Never throws or blocks DB persistence.
+   */
+  async notifyNewCareerApplication(payload: CareerApplicationNotificationPayload): Promise<void> {
+    try {
+      await this.dispatchCareerApplicationNotifications(payload);
+    } catch (err) {
+      logger.warn('[EMAIL SERVICE]: Non-fatal notification error during career dispatch:', err);
+    }
+  }
+
+  /**
+   * Prepared single HR notification dispatcher (kept backwards compatible).
    */
   async notifyCareerApplication(
     payload: CareerApplicationNotificationPayload
@@ -455,7 +543,7 @@ export class EmailService {
       html: mail.html,
       text: mail.text,
       from: config.fromEmail,
-      replyTo: payload.email,
+      replyTo: payload.email || config.replyToEmail,
       idempotencyKey: refSegment ? `career-hr-${refSegment}` : undefined,
     });
   }

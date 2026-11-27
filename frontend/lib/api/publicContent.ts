@@ -501,20 +501,36 @@ export async function getPublicCareers(): Promise<CareerRole[]> {
 }
 
 /**
- * Fetch single career posting by slug
+ * Fetch single career posting by slug with explicit distinction between nonexistent/closed vs unavailable backend
  */
-export async function getPublicCareerBySlug(slug: string): Promise<CareerRole | null> {
+export type PublicCareerLookupResult =
+  | { status: 'found'; role: CareerRole; applicationsAvailable: boolean }
+  | { status: 'not_found' }
+  | { status: 'unavailable' };
+
+export async function getPublicCareerBySlugState(slug: string): Promise<PublicCareerLookupResult> {
   try {
-    const res = await fetch(`${getApiBase()}/careers/${slug}`, {
+    const res = await fetch(`${getApiBase()}/careers/${encodeURIComponent(slug)}`, {
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
     });
 
-    if (res.ok) {
-      const body = await res.json();
-      if (body.success && body.data) {
-        const item = body.data;
-        return {
+    if (res.status === 404) {
+      return { status: 'not_found' };
+    }
+
+    if (!res.ok) {
+      return { status: 'unavailable' };
+    }
+
+    const body = await res.json().catch(() => null);
+    if (body?.success && body.data) {
+      const item = body.data;
+      return {
+        status: 'found',
+        applicationsAvailable:
+          typeof item.applicationsAvailable === 'boolean' ? item.applicationsAvailable : true,
+        role: {
           slug: item.slug,
           title: item.title,
           department: item.department,
@@ -525,13 +541,22 @@ export async function getPublicCareerBySlug(slug: string): Promise<CareerRole | 
           responsibilities: Array.isArray(item.responsibilities) ? item.responsibilities : [],
           requirements: Array.isArray(item.requirements) ? item.requirements : [],
           niceToHave: [],
-        };
-      }
+        },
+      };
     }
+
+    return { status: 'not_found' };
   } catch {
-    // Fallback
+    return { status: 'unavailable' };
   }
-  return careersData.find((c) => c.slug === slug) || null;
+}
+
+/**
+ * Fetch single career posting by slug (never falls back to static data for closed/deleted/unpublished roles)
+ */
+export async function getPublicCareerBySlug(slug: string): Promise<CareerRole | null> {
+  const result = await getPublicCareerBySlugState(slug);
+  return result.status === 'found' ? result.role : null;
 }
 
 export interface PublicGalleryItem {

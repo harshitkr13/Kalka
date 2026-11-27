@@ -145,6 +145,71 @@ const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
       HR_MANAGER: true,
     },
   },
+  {
+    id: 'applications:view',
+    name: 'View Candidate Applications',
+    description: 'Confidential read access to applicant lists and submitted recruitment dossiers.',
+    category: 'Careers',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: true,
+    },
+  },
+  {
+    id: 'applications:manage',
+    name: 'Manage Recruitment Stages & HR Notes',
+    description: 'Authority to advance candidate review stages and log confidential HR assessment notes.',
+    category: 'Careers',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: true,
+    },
+  },
+  {
+    id: 'applications:download',
+    name: 'Download Applicant Resumes',
+    description: 'Authorized access to retrieve candidate resume PDFs from private object storage.',
+    category: 'Careers',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: true,
+    },
+  },
+  {
+    id: 'applications:archive',
+    name: 'Archive Candidate Applications',
+    description: 'Move completed or closed candidate records between active and archived views.',
+    category: 'Careers',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: true,
+    },
+  },
+  {
+    id: 'applications:delete',
+    name: 'Delete Candidate Applications Permanently',
+    description: 'Restricted governance authority to permanently purge applicant records and stored resumes.',
+    category: 'Careers',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
 
   // System Administration
   {
@@ -272,7 +337,9 @@ export default function AdminAccessPolicyPage() {
                 <span>Zero-Trust Backend Enforcement</span>
               </div>
               <span className="text-[10px] text-slate-500 block mt-0.5">
-                {user.role === 'SUPER_ADMIN' ? 'Full administrative authority (9/9 permissions)' : `${user.permissions?.length || 0} permissions active`}
+                {user.role === 'SUPER_ADMIN'
+                  ? `Full administrative authority (${PERMISSION_DEFINITIONS.length}/${PERMISSION_DEFINITIONS.length} permissions)`
+                  : `${user.permissions?.length || 0} permissions active`}
               </span>
             </div>
           </div>
@@ -319,6 +386,7 @@ export default function AdminAccessPolicyPage() {
             <div className="pt-2 border-t border-slate-800/60 space-y-1 font-mono text-[10px] text-slate-300">
               <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> leads:view</div>
               <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> leads:manage</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> leads:delete</div>
             </div>
           </div>
 
@@ -333,6 +401,11 @@ export default function AdminAccessPolicyPage() {
             <div className="pt-2 border-t border-slate-800/60 space-y-1 font-mono text-[10px] text-slate-300">
               <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> careers:view</div>
               <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> careers:manage</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> applications:view</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> applications:manage</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> applications:download</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> applications:archive</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> applications:delete</div>
             </div>
           </div>
 
@@ -441,7 +514,7 @@ export default function AdminAccessPolicyPage() {
 
         <div className="p-4 bg-slate-950/60 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
           <span className="font-mono text-slate-400">
-            Total permissions defined: 9 &bull; Super Administrator possesses 100% universal clearance.
+            Total permissions defined: {PERMISSION_DEFINITIONS.length} &bull; Super Administrator possesses 100% universal clearance.
           </span>
         </div>
       </div>

@@ -56,16 +56,23 @@ export interface LeadNotificationReport {
  */
 export interface CareerApplicationNotificationPayload {
   applicationReferenceId?: string;
+  applicationDatabaseId?: string;
   roleTitle: string;
   roleSlug?: string;
   department?: string;
   fullName: string;
-  email: string;
-  phone: string;
+  email?: string;
+  phone?: string;
   linkedinUrl?: string;
   portfolioUrl?: string;
   coverNote?: string;
+  adminPortalUrl?: string;
   submittedAt: Date;
+}
+
+export interface CareerApplicationNotificationReport {
+  hrNotification: EmailSendResult;
+  candidateAcknowledgement: EmailSendResult;
 }
 
 export interface EmailRuntimeConfig {
