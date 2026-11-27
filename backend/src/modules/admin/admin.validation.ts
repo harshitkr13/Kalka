@@ -136,6 +136,7 @@ export const createBlogSchema = z.object({
     role: z.string().min(2, 'Author role is required'),
     avatar: z.string().optional(),
   }),
+  coverImage: z.string().optional(),
   category: z.string().min(2, 'Category is required'),
   tags: z.array(z.string().trim().min(1)).optional().default([]),
   featured: z.boolean().optional().default(false),

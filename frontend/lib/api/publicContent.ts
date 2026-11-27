@@ -110,7 +110,7 @@ function toIsoDate(raw: unknown): string | undefined {
 
 /**
  * Validates image/media src strings strictly to local `/` paths or `http(s)://` URLs.
- * Rejects control characters, protocol-relative `//`, and `/\` backslash redirect tricks.
+ * Rejects control characters, embedded credentials, protocol-relative `//`, and `/\` backslash redirect tricks.
  */
 export function sanitizePublicMediaSrc(rawSrc: unknown): string | undefined {
   if (typeof rawSrc !== 'string') return undefined;
@@ -126,12 +126,76 @@ export function sanitizePublicMediaSrc(rawSrc: unknown): string | undefined {
   }
   try {
     const parsed = new URL(trimmed);
+    if (parsed.username || parsed.password) {
+      return undefined;
+    }
     if (parsed.protocol === 'https:' || parsed.protocol === 'http:') {
       return parsed.toString();
     }
     return undefined;
   } catch {
     return undefined;
+  }
+}
+
+export type PublicMediaTransformPreset = 'card' | 'hero' | 'thumbnail' | 'avatar' | 'original';
+
+const CLOUDINARY_PRESET_SEGMENTS: Record<Exclude<PublicMediaTransformPreset, 'original'>, string> = {
+  card: 'f_auto,q_auto:good,c_limit,w_800',
+  hero: 'f_auto,q_auto:good,c_limit,w_1600',
+  thumbnail: 'f_auto,q_auto:good,c_fill,w_400,h_300',
+  avatar: 'f_auto,q_auto:good,c_fill,g_face,w_256,h_256',
+};
+
+/**
+ * Applies a strictly allowlisted Cloudinary delivery transformation preset when `rawSrc` is
+ * a validated HTTPS `res.cloudinary.com` image delivery URL.
+ * Local `/` paths and non-Cloudinary URLs are preserved cleanly without modification.
+ */
+export function getOptimizedPublicMediaUrl(
+  rawSrc: unknown,
+  preset: PublicMediaTransformPreset = 'original'
+): string | undefined {
+  const safeSrc = sanitizePublicMediaSrc(rawSrc);
+  if (!safeSrc || preset === 'original') {
+    return safeSrc;
+  }
+
+  try {
+    const parsed = new URL(safeSrc);
+    if (parsed.protocol !== 'https:' || parsed.hostname !== 'res.cloudinary.com') {
+      return safeSrc;
+    }
+
+    const marker = '/image/upload/';
+    const idx = parsed.pathname.indexOf(marker);
+    if (idx === -1) {
+      return safeSrc;
+    }
+
+    const prefix = parsed.pathname.slice(0, idx + marker.length);
+    const rest = parsed.pathname.slice(idx + marker.length);
+    if (!rest) {
+      return safeSrc;
+    }
+
+    // Only inject bounded preset immediately before `v<num>/` or direct asset path when no custom transforms are present
+    const segments = rest.split('/').filter(Boolean);
+    const first = segments[0] || '';
+    const hasExistingTransforms =
+      !(/^v\d+$/.test(first)) &&
+      first.includes(',') &&
+      /[a-z]{1,3}_[^,]+/i.test(first);
+
+    if (hasExistingTransforms) {
+      return safeSrc;
+    }
+
+    const presetSegment = CLOUDINARY_PRESET_SEGMENTS[preset];
+    parsed.pathname = `${prefix}${presetSegment}/${segments.join('/')}`;
+    return parsed.toString();
+  } catch {
+    return safeSrc;
   }
 }
 
@@ -632,7 +696,7 @@ function mapService(item: any): PublicServiceItem | null {
       : [],
     badge: item.featured ? 'Featured Practice' : undefined,
     featured: Boolean(item.featured),
-    heroImage: sanitizePublicMediaSrc(item.heroImage),
+    heroImage: getOptimizedPublicMediaUrl(item.heroImage, 'hero'),
     seoTitle: typeof item.seoTitle === 'string' && item.seoTitle.trim() ? item.seoTitle.trim() : undefined,
     seoDescription:
       typeof item.seoDescription === 'string' && item.seoDescription.trim()
@@ -671,7 +735,7 @@ function mapIndustry(item: any): PublicIndustryItem | null {
       ? item.caseStudies.filter((c: unknown): c is string => typeof c === 'string' && c.trim().length > 0)
       : [],
     featured: Boolean(item.featured),
-    heroImage: sanitizePublicMediaSrc(item.heroImage),
+    heroImage: getOptimizedPublicMediaUrl(item.heroImage, 'hero'),
     seoTitle: typeof item.seoTitle === 'string' && item.seoTitle.trim() ? item.seoTitle.trim() : undefined,
     seoDescription:
       typeof item.seoDescription === 'string' && item.seoDescription.trim()
@@ -724,7 +788,7 @@ function mapInsight(item: any): PublicInsightItem | null {
       ? item.tags.filter((t: unknown): t is string => typeof t === 'string' && t.trim().length > 0)
       : [],
     featured: Boolean(item.featured),
-    coverImage: sanitizePublicMediaSrc(item.coverImage),
+    coverImage: getOptimizedPublicMediaUrl(item.coverImage, 'hero'),
     seoTitle: typeof item.seoTitle === 'string' && item.seoTitle.trim() ? item.seoTitle.trim() : undefined,
     seoDescription:
       typeof item.seoDescription === 'string' && item.seoDescription.trim()
@@ -746,7 +810,7 @@ function mapNewsItem(item: any): PublicNewsItem | null {
     category: typeof item.category === 'string' && item.category.trim() ? item.category : 'Announcement',
     source: typeof item.source === 'string' && item.source.trim() ? item.source : undefined,
     externalUrl: sanitizePublicExternalUrl(item.externalUrl),
-    coverImage: sanitizePublicMediaSrc(item.coverImage),
+    coverImage: getOptimizedPublicMediaUrl(item.coverImage, 'hero'),
     featured: Boolean(item.featured),
     publishedAt: validDate
       ? validDate.toLocaleDateString('en-US', {
@@ -783,7 +847,7 @@ function mapCaseStudy(item: any): CaseStudyData | null {
           .filter((m: { label: string; value: string }) => m.label || m.value)
       : [],
     featured: Boolean(item.featured),
-    coverImage: sanitizePublicMediaSrc(item.coverImage),
+    coverImage: getOptimizedPublicMediaUrl(item.coverImage, 'hero'),
   };
 }
 
@@ -866,7 +930,7 @@ function mapCareer(item: any): CareerRole | null {
 }
 
 function mapGalleryItem(item: any): PublicGalleryItem | null {
-  const safeImageUrl = sanitizePublicMediaSrc(item?.imageUrl);
+  const safeImageUrl = getOptimizedPublicMediaUrl(item?.imageUrl, 'hero');
   if (!item || typeof item.title !== 'string' || !safeImageUrl) return null;
   return {
     id: String(item._id || item.title),

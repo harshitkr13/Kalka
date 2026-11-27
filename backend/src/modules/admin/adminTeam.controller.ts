@@ -5,6 +5,7 @@ import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
 import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
+import { withMediaReferenceLease } from '../../services/media/mediaUsage.service';
 import {
   paginationQuerySchema,
   createTeamMemberSchema,
@@ -98,10 +99,12 @@ export async function createTeamMember(req: Request, res: Response, next: NextFu
       throw new AppError(`A team member with slug '${body.slug}' already exists`, 409, 'DUPLICATE_SLUG');
     }
 
-    const newMember = await TeamMember.create({
-      ...body,
-      slug: body.slug.toLowerCase(),
-    });
+    const newMember = await withMediaReferenceLease([body.photo], () =>
+      TeamMember.create({
+        ...body,
+        slug: body.slug.toLowerCase(),
+      })
+    );
 
     sendSuccess(res, newMember, 'Team member created successfully', 201);
   } catch (error) {
@@ -136,8 +139,10 @@ export async function updateTeamMember(req: Request, res: Response, next: NextFu
       member.slug = body.slug.toLowerCase();
     }
 
-    Object.assign(member, body);
-    await member.save();
+    await withMediaReferenceLease([body.photo ?? member.photo], async () => {
+      Object.assign(member, body);
+      await member.save();
+    });
 
     sendSuccess(res, member, 'Team member updated successfully');
   } catch (error) {

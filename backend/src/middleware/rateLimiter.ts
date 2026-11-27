@@ -43,3 +43,19 @@ export const careerApplicationLimiter = rateLimit({
     );
   },
 });
+
+export const mediaUploadLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  max: env.NODE_ENV === 'test' ? 100 : 30, // max 30 uploads per IP per 15 minutes in production
+  standardHeaders: true,
+  legacyHeaders: false,
+  handler: (_req, _res, next) => {
+    next(
+      new AppError(
+        'Too many media upload requests. Please wait a few minutes before uploading more assets.',
+        429,
+        'RATE_LIMIT_EXCEEDED'
+      )
+    );
+  },
+});

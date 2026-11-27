@@ -24,7 +24,7 @@ interface PermissionDefinition {
   id: string;
   name: string;
   description: string;
-  category: 'Content' | 'Leads' | 'Careers' | 'Administration';
+  category: 'Content' | 'Media' | 'Leads' | 'Careers' | 'Administration';
   roles: {
     SUPER_ADMIN: boolean;
     CONTENT_MANAGER: boolean;
@@ -71,6 +71,60 @@ const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     roles: {
       SUPER_ADMIN: true,
       CONTENT_MANAGER: true,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+
+  // Public Media Assets
+  {
+    id: 'media:view',
+    name: 'Browse Media Library & Usage',
+    description: 'View uploaded Cloudinary media assets, inspect metadata, and check CMS module usage references.',
+    category: 'Media',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: true,
+      EDITOR: true,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'media:upload',
+    name: 'Upload Public Website Images',
+    description: 'Upload validated JPEG, PNG, and WebP images to Cloudinary public media storage.',
+    category: 'Media',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: true,
+      EDITOR: true,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'media:manage',
+    name: 'Edit Media Metadata & Tags',
+    description: 'Update asset titles, alt text descriptions, categories, and taxonomy tags.',
+    category: 'Media',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: true,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'media:delete',
+    name: 'Delete Remote Media Assets',
+    description: 'Restricted governance authority to permanently purge unreferenced media files from Cloudinary.',
+    category: 'Media',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
       EDITOR: false,
       LEAD_MANAGER: false,
       HR_MANAGER: false,
@@ -359,7 +413,7 @@ export default function AdminAccessPolicyPage() {
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-2">
             <div className="flex items-center gap-2 text-amber-400 text-xs font-semibold uppercase font-mono">
               <FileText className="w-4 h-4" />
@@ -372,6 +426,22 @@ export default function AdminAccessPolicyPage() {
               <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> content:view</div>
               <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> content:edit</div>
               <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> content:publish</div>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-2">
+            <div className="flex items-center gap-2 text-amber-400 text-xs font-semibold uppercase font-mono">
+              <Sliders className="w-4 h-4" />
+              <span>Media</span>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Cloudinary public image uploads, asset browser metadata, and deletion protection.
+            </p>
+            <div className="pt-2 border-t border-slate-800/60 space-y-1 font-mono text-[10px] text-slate-300">
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> media:view</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> media:upload</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> media:manage</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> media:delete</div>
             </div>
           </div>
 

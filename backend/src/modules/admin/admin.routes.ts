@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authenticate, requirePermission } from '../../middleware/auth';
 import { csrfOriginProtection } from '../../middleware/csrf';
+import { mediaUploadLimiter } from '../../middleware/rateLimiter';
 import {
   listServices,
   getServiceById,
@@ -88,6 +89,17 @@ import {
   downloadCareerApplicationResume,
   deleteCareerApplication,
 } from './adminApplication.controller';
+import {
+  listMediaAssets,
+  getMediaAssetById,
+  getMediaAssetUsage,
+  parseMediaUploadMultipart,
+  uploadMediaAsset,
+  updateMediaAsset,
+  recoverStaleUploadAsset,
+  deleteMediaAsset,
+  retryDeleteMediaAsset,
+} from './adminMediaAssets.controller';
 import {
   listGalleryItems,
   getGalleryItemById,
@@ -217,12 +229,36 @@ router.delete(
   deleteCareerApplication
 );
 
-// 12. Media Assets & Gallery CMS (Phase 8)
+// 12. Gallery CMS (Phase 8 Public Editorial Gallery)
 router.get('/gallery', requirePermission('content:view'), listGalleryItems);
 router.get('/gallery/:id', requirePermission('content:view'), getGalleryItemById);
 router.post('/gallery', requirePermission('content:edit'), createGalleryItem);
 router.patch('/gallery/:id', requirePermission('content:edit'), updateGalleryItem);
 router.delete('/gallery/:id', requirePermission('content:publish'), deleteGalleryItem);
+
+// 13. Reusable Public Media Assets Library (Phase 2F Cloudinary)
+router.get('/media-assets', requirePermission('media:view'), listMediaAssets);
+router.get('/media-assets/:id', requirePermission('media:view'), getMediaAssetById);
+router.get('/media-assets/:id/usage', requirePermission('media:view'), getMediaAssetUsage);
+router.post(
+  '/media-assets/upload',
+  requirePermission('media:upload'),
+  mediaUploadLimiter,
+  parseMediaUploadMultipart,
+  uploadMediaAsset
+);
+router.patch('/media-assets/:id', requirePermission('media:manage'), updateMediaAsset);
+router.post(
+  '/media-assets/:id/recover-upload',
+  requirePermission('media:manage'),
+  recoverStaleUploadAsset
+);
+router.delete('/media-assets/:id', requirePermission('media:delete'), deleteMediaAsset);
+router.post(
+  '/media-assets/:id/retry-delete',
+  requirePermission('media:delete'),
+  retryDeleteMediaAsset
+);
 
 export const adminRoutes = router;
 

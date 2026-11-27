@@ -6,6 +6,7 @@ import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
 import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
 import { paginationQuerySchema, createServiceSchema, updateServiceSchema } from './admin.validation';
+import { withMediaReferenceLease } from '../../services/media/mediaUsage.service';
 
 const ALLOWED_SERVICE_SORT_FIELDS = [
   'createdAt',
@@ -90,10 +91,12 @@ export async function createService(req: Request, res: Response, next: NextFunct
       throw new AppError(`A service with slug '${body.slug}' already exists`, 409, 'DUPLICATE_SLUG');
     }
 
-    const newService = await Service.create({
-      ...body,
-      slug: body.slug.toLowerCase(),
-    });
+    const newService = await withMediaReferenceLease([body.heroImage], () =>
+      Service.create({
+        ...body,
+        slug: body.slug.toLowerCase(),
+      })
+    );
 
     sendSuccess(res, newService, 'Service created successfully', 201);
   } catch (error) {
@@ -130,8 +133,10 @@ export async function updateService(req: Request, res: Response, next: NextFunct
       service.slug = body.slug.toLowerCase();
     }
 
-    Object.assign(service, body);
-    await service.save();
+    await withMediaReferenceLease([body.heroImage ?? service.heroImage], async () => {
+      Object.assign(service, body);
+      await service.save();
+    });
 
     sendSuccess(res, service, 'Service updated successfully');
   } catch (error) {

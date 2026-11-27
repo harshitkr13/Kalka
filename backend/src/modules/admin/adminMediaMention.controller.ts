@@ -5,6 +5,7 @@ import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
 import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
+import { withMediaReferenceLease } from '../../services/media/mediaUsage.service';
 import {
   paginationQuerySchema,
   createMediaMentionSchema,
@@ -93,7 +94,7 @@ export async function createMediaMention(req: Request, res: Response, next: Next
       }
     }
 
-    const item = await MediaMention.create(body);
+    const item = await withMediaReferenceLease([body.coverImage], () => MediaMention.create(body));
     sendSuccess(res, item, 'Media mention created successfully', 201);
   } catch (error) {
     next(error);
@@ -119,8 +120,10 @@ export async function updateMediaMention(req: Request, res: Response, next: Next
       }
     }
 
-    Object.assign(item, body);
-    await item.save();
+    await withMediaReferenceLease([body.coverImage ?? item.coverImage], async () => {
+      Object.assign(item, body);
+      await item.save();
+    });
 
     sendSuccess(res, item, 'Media mention updated successfully');
   } catch (error) {

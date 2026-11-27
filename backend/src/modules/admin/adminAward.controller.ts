@@ -5,6 +5,7 @@ import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
 import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
+import { withMediaReferenceLease } from '../../services/media/mediaUsage.service';
 import {
   paginationQuerySchema,
   createAwardSchema,
@@ -94,7 +95,7 @@ export async function createAward(req: Request, res: Response, next: NextFunctio
       }
     }
 
-    const item = await Award.create(body);
+    const item = await withMediaReferenceLease([body.image], () => Award.create(body));
     sendSuccess(res, item, 'Award created successfully', 201);
   } catch (error) {
     next(error);
@@ -120,8 +121,10 @@ export async function updateAward(req: Request, res: Response, next: NextFunctio
       }
     }
 
-    Object.assign(item, body);
-    await item.save();
+    await withMediaReferenceLease([body.image ?? item.image], async () => {
+      Object.assign(item, body);
+      await item.save();
+    });
 
     sendSuccess(res, item, 'Award updated successfully');
   } catch (error) {

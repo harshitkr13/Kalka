@@ -3,6 +3,7 @@
 import React, { useEffect, useState, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { CMSPageHeader } from '@/components/admin/cms/CMSPageHeader';
+import { MediaSelectorField } from '@/components/admin/media/MediaSelectorField';
 import { fetchAdminItem, updateAdminItem } from '@/lib/api/adminCms';
 
 interface PageProps {
@@ -24,6 +25,7 @@ export default function AdminEditMediaPage({ params }: PageProps) {
   const [url, setUrl] = useState('');
   const [excerpt, setExcerpt] = useState('');
   const [coverageType, setCoverageType] = useState('interview');
+  const [coverImage, setCoverImage] = useState('');
   const [featured, setFeatured] = useState(false);
   const [displayOrder, setDisplayOrder] = useState(0);
   const [status, setStatus] = useState<'draft' | 'published' | 'archived'>('published');
@@ -39,6 +41,7 @@ export default function AdminEditMediaPage({ params }: PageProps) {
           url: string;
           excerpt?: string;
           coverageType?: string;
+          coverImage?: string;
           featured?: boolean;
           displayOrder?: number;
           status: 'draft' | 'published' | 'archived';
@@ -52,6 +55,7 @@ export default function AdminEditMediaPage({ params }: PageProps) {
           setUrl(res.data.url || '');
           setExcerpt(res.data.excerpt || '');
           setCoverageType(res.data.coverageType || 'interview');
+          setCoverImage(res.data.coverImage || '');
           setFeatured(!!res.data.featured);
           setDisplayOrder(res.data.displayOrder || 0);
           setStatus(res.data.status || 'published');
@@ -81,6 +85,7 @@ export default function AdminEditMediaPage({ params }: PageProps) {
         url,
         excerpt: excerpt || undefined,
         coverageType: coverageType || undefined,
+        coverImage: coverImage || undefined,
         featured,
         displayOrder: Number(displayOrder),
         status,
@@ -213,6 +218,14 @@ export default function AdminEditMediaPage({ params }: PageProps) {
             className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 text-sm focus:border-amber-500 focus:outline-none resize-y"
           />
         </div>
+
+        <MediaSelectorField
+          label="Coverage Visual / Publication Thumbnail (Optional)"
+          value={coverImage}
+          onChange={setCoverImage}
+          defaultCategory="media"
+          placeholder="/assets/... or Cloudinary URL"
+        />
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-slate-800">
           <div>

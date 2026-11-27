@@ -3,6 +3,7 @@
 import React, { useEffect, useState, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { CMSPageHeader } from '@/components/admin/cms/CMSPageHeader';
+import { MediaSelectorField } from '@/components/admin/media/MediaSelectorField';
 import { fetchAdminItem, updateAdminItem } from '@/lib/api/adminCms';
 
 interface PageProps {
@@ -203,17 +204,13 @@ export default function AdminEditAwardPage({ params }: PageProps) {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div>
-            <label className="block text-xs font-semibold uppercase font-mono text-slate-300 mb-1">
-              Badge / Insignia Asset URL
-            </label>
-            <input
-              type="text"
-              value={badgeImage}
-              onChange={(e) => setBadgeImage(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 text-sm focus:border-amber-500 focus:outline-none"
-            />
-          </div>
+          <MediaSelectorField
+            label="Badge / Insignia Asset URL"
+            value={badgeImage}
+            onChange={setBadgeImage}
+            defaultCategory="awards"
+            placeholder="/assets/brand/kalka-co-logo-white.png"
+          />
 
           <div>
             <label className="block text-xs font-semibold uppercase font-mono text-slate-300 mb-1">

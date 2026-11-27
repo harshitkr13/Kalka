@@ -5,6 +5,7 @@ import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
 import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
+import { withMediaReferenceLease } from '../../services/media/mediaUsage.service';
 import {
   clientPaginationQuerySchema,
   createClientSchema,
@@ -104,10 +105,12 @@ export async function createClient(req: Request, res: Response, next: NextFuncti
       throw new AppError(`A client with slug '${body.slug}' already exists`, 409, 'DUPLICATE_SLUG');
     }
 
-    const newClient = await Client.create({
-      ...body,
-      slug: body.slug.toLowerCase(),
-    });
+    const newClient = await withMediaReferenceLease([body.logo, body.logoAsset], () =>
+      Client.create({
+        ...body,
+        slug: body.slug.toLowerCase(),
+      })
+    );
 
     sendSuccess(res, newClient, 'Client created successfully', 201);
   } catch (error) {
@@ -142,8 +145,13 @@ export async function updateClient(req: Request, res: Response, next: NextFuncti
       client.slug = body.slug.toLowerCase();
     }
 
-    Object.assign(client, body);
-    await client.save();
+    await withMediaReferenceLease(
+      [body.logo ?? client.logo, body.logoAsset ?? client.logoAsset],
+      async () => {
+        Object.assign(client, body);
+        await client.save();
+      }
+    );
 
     sendSuccess(res, client, 'Client updated successfully');
   } catch (error) {

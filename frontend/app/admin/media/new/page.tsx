@@ -3,6 +3,7 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { CMSPageHeader } from '@/components/admin/cms/CMSPageHeader';
+import { MediaSelectorField } from '@/components/admin/media/MediaSelectorField';
 import { createAdminItem } from '@/lib/api/adminCms';
 
 export default function AdminNewMediaPage() {
@@ -17,6 +18,7 @@ export default function AdminNewMediaPage() {
   const [url, setUrl] = useState('');
   const [excerpt, setExcerpt] = useState('');
   const [coverageType, setCoverageType] = useState('interview');
+  const [coverImage, setCoverImage] = useState('');
   const [featured, setFeatured] = useState(false);
   const [displayOrder, setDisplayOrder] = useState(0);
   const [status, setStatus] = useState<'draft' | 'published' | 'archived'>('published');
@@ -42,6 +44,7 @@ export default function AdminNewMediaPage() {
         url,
         excerpt: excerpt || undefined,
         coverageType: coverageType || undefined,
+        coverImage: coverImage || undefined,
         featured,
         displayOrder: Number(displayOrder),
         status,
@@ -175,6 +178,14 @@ export default function AdminNewMediaPage() {
             placeholder="Highlight quote or summary of coverage..."
           />
         </div>
+
+        <MediaSelectorField
+          label="Coverage Visual / Publication Thumbnail (Optional)"
+          value={coverImage}
+          onChange={setCoverImage}
+          defaultCategory="media"
+          placeholder="/assets/... or Cloudinary URL"
+        />
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-4 border-t border-slate-800">
           <div>

@@ -3,6 +3,7 @@
 import React, { useEffect, useState, use } from 'react';
 import { useRouter } from 'next/navigation';
 import { CMSPageHeader } from '@/components/admin/cms/CMSPageHeader';
+import { MediaSelectorField } from '@/components/admin/media/MediaSelectorField';
 import { fetchAdminItem, updateAdminItem } from '@/lib/api/adminCms';
 
 interface PageProps {
@@ -194,17 +195,13 @@ export default function AdminEditTeamMemberPage({ params }: PageProps) {
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div>
-            <label className="block text-xs font-semibold uppercase font-mono text-slate-300 mb-1">
-              Portrait Photo Asset URL
-            </label>
-            <input
-              type="text"
-              value={photo}
-              onChange={(e) => setPhoto(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 text-sm focus:border-amber-500 focus:outline-none"
-            />
-          </div>
+          <MediaSelectorField
+            label="Portrait Photo Asset URL"
+            value={photo}
+            onChange={setPhoto}
+            defaultCategory="team"
+            placeholder="/assets/home/about.webp"
+          />
 
           <div>
             <label className="block text-xs font-semibold uppercase font-mono text-slate-300 mb-1">

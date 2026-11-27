@@ -4,6 +4,10 @@ export type Permission =
   | 'content:view'
   | 'content:edit'
   | 'content:publish'
+  | 'media:view'
+  | 'media:upload'
+  | 'media:manage'
+  | 'media:delete'
   | 'leads:view'
   | 'leads:manage'
   | 'leads:delete'
@@ -21,6 +25,10 @@ export const ALL_PERMISSIONS: Permission[] = [
   'content:view',
   'content:edit',
   'content:publish',
+  'media:view',
+  'media:upload',
+  'media:manage',
+  'media:delete',
   'leads:view',
   'leads:manage',
   'leads:delete',
@@ -40,6 +48,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'content:view',
     'content:edit',
     'content:publish',
+    'media:view',
+    'media:upload',
+    'media:manage',
+    'media:delete',
     'leads:view',
     'leads:manage',
     'leads:delete',
@@ -57,12 +69,17 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'content:view',
     'content:edit',
     'content:publish',
+    'media:view',
+    'media:upload',
+    'media:manage',
     'careers:view',
     'leads:view',
   ],
   EDITOR: [
     'content:view',
     'content:edit',
+    'media:view',
+    'media:upload',
     'careers:view',
   ],
   LEAD_MANAGER: [

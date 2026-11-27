@@ -164,12 +164,34 @@ const envSchema = z.object({
   R2_ACCESS_KEY_ID: z.string().trim().optional().default(''),
   R2_SECRET_ACCESS_KEY: z.string().trim().optional().default(''),
   R2_BUCKET_NAME: z.string().trim().optional().default(''),
+
+  // Phase 2F: Public CMS Media Storage (Cloudinary / disabled by default)
+  MEDIA_STORAGE_PROVIDER: z
+    .enum(['disabled', 'cloudinary', 'memory-test'])
+    .optional()
+    .default('disabled'),
+  MEDIA_PERMANENT_DELETE_ENABLED: z
+    .enum(['true', 'false'])
+    .optional()
+    .default('false')
+    .transform((val) => val === 'true'),
+  CLOUDINARY_CLOUD_NAME: z.string().trim().optional().default(''),
+  CLOUDINARY_API_KEY: z.string().trim().optional().default(''),
+  CLOUDINARY_API_SECRET: z.string().trim().optional().default(''),
 }).superRefine((data, ctx) => {
   if (data.RESUME_STORAGE_PROVIDER === 'memory-test' && data.NODE_ENV === 'production') {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['RESUME_STORAGE_PROVIDER'],
       message: 'memory-test storage provider is prohibited in production',
+    });
+  }
+
+  if (data.MEDIA_STORAGE_PROVIDER === 'memory-test' && data.NODE_ENV !== 'test') {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ['MEDIA_STORAGE_PROVIDER'],
+      message: 'memory-test media storage provider is restricted strictly to isolated test environments (NODE_ENV=test)',
     });
   }
 

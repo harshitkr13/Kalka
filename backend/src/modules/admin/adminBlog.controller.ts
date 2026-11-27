@@ -6,6 +6,7 @@ import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
 import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
 import { paginationQuerySchema, createBlogSchema, updateBlogSchema } from './admin.validation';
+import { withMediaReferenceLease } from '../../services/media/mediaUsage.service';
 
 const ALLOWED_BLOG_SORT_FIELDS = [
   'createdAt',
@@ -98,11 +99,13 @@ export async function createBlog(req: Request, res: Response, next: NextFunction
       throw new AppError(`An article with slug '${body.slug}' already exists`, 409, 'DUPLICATE_SLUG');
     }
 
-    const newBlog = await Blog.create({
-      ...body,
-      slug: body.slug.toLowerCase(),
-      publishedAt: body.publishedAt ? new Date(body.publishedAt) : new Date(),
-    });
+    const newBlog = await withMediaReferenceLease([body.coverImage, body.author?.avatar], () =>
+      Blog.create({
+        ...body,
+        slug: body.slug.toLowerCase(),
+        publishedAt: body.publishedAt ? new Date(body.publishedAt) : new Date(),
+      })
+    );
 
     sendSuccess(res, newBlog, 'Article created successfully', 201);
   } catch (error) {
@@ -137,11 +140,17 @@ export async function updateBlog(req: Request, res: Response, next: NextFunction
       blog.slug = body.slug.toLowerCase();
     }
 
-    Object.assign(blog, body);
-    if (body.publishedAt) {
-      blog.publishedAt = new Date(body.publishedAt);
-    }
-    await blog.save();
+    const mediaRefs = [
+      body.coverImage ?? blog.coverImage,
+      body.author?.avatar ?? blog.author?.avatar,
+    ];
+    await withMediaReferenceLease(mediaRefs, async () => {
+      Object.assign(blog, body);
+      if (body.publishedAt) {
+        blog.publishedAt = new Date(body.publishedAt);
+      }
+      await blog.save();
+    });
 
     sendSuccess(res, blog, 'Article updated successfully');
   } catch (error) {

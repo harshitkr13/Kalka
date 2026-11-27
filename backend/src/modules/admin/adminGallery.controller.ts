@@ -5,6 +5,7 @@ import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
 import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
+import { withMediaReferenceLease } from '../../services/media/mediaUsage.service';
 import {
   paginationQuerySchema,
   createGallerySchema,
@@ -101,7 +102,7 @@ export async function createGalleryItem(req: Request, res: Response, next: NextF
       }
     }
 
-    const item = await Gallery.create(body);
+    const item = await withMediaReferenceLease([body.imageUrl], () => Gallery.create(body));
     const itemObj = item.toObject();
     sendSuccess(res, { ...itemObj, url: itemObj.imageUrl }, 'Gallery item created successfully', 201);
   } catch (error) {
@@ -128,8 +129,10 @@ export async function updateGalleryItem(req: Request, res: Response, next: NextF
       }
     }
 
-    Object.assign(item, body);
-    await item.save();
+    await withMediaReferenceLease([body.imageUrl ?? item.imageUrl], async () => {
+      Object.assign(item, body);
+      await item.save();
+    });
     const itemObj = item.toObject();
 
     sendSuccess(res, { ...itemObj, url: itemObj.imageUrl }, 'Gallery item updated successfully');

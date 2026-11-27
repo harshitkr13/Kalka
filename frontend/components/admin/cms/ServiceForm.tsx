@@ -5,6 +5,7 @@ import { Plus, Trash2, Globe, Layers, ListOrdered, Sparkles, AlertCircle } from 
 import { FormField } from './FormField';
 import { SlugField } from './SlugField';
 import { PublishControls } from './PublishControls';
+import { MediaSelectorField } from '../media/MediaSelectorField';
 
 export interface ServiceFormData {
   name: string;
@@ -309,18 +310,16 @@ export const ServiceForm: React.FC<ServiceFormProps> = ({
         </FormField>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
-          <FormField
-            label="Hero Image Reference"
-            description="Static asset path or hosted image URL."
-          >
-            <input
-              type="text"
+          <div className="md:col-span-2">
+            <MediaSelectorField
+              label="Hero Image Reference"
               value={formData.heroImage}
-              onChange={(e) => updateField('heroImage', e.target.value)}
+              onChange={(val) => updateField('heroImage', val)}
+              defaultCategory="services"
               placeholder="/assets/work/crisis-communication.webp"
-              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500/50"
+              description="Select or upload a Cloudinary asset, or keep an existing /assets/ static path."
             />
-          </FormField>
+          </div>
 
           <FormField
             label="Display Priority"
