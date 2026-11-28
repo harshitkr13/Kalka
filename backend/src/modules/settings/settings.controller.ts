@@ -66,7 +66,7 @@ function projectPublicSettings(doc: Record<string, unknown>) {
 
 export async function getPublicSettings(_req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const rawSettings = await Settings.findOne().lean();
+    const rawSettings = await Settings.findOne().sort({ updatedAt: -1, createdAt: 1 }).lean();
 
     const payload = rawSettings
       ? projectPublicSettings(rawSettings as unknown as Record<string, unknown>)

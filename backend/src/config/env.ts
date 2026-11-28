@@ -250,17 +250,100 @@ const envSchema = z.object({
   }
 });
 
+const EMAIL_ISOLATED_FIELDS = new Set([
+  'EMAIL_ENABLED',
+  'EMAIL_API_KEY',
+  'EMAIL_FROM',
+  'NOTIFICATION_RECEIVER_EMAIL',
+  'EMAIL_REPLY_TO',
+  'HR_NOTIFICATION_EMAIL',
+]);
+
+export type ParsedEnv = z.infer<typeof envSchema> & {
+  EMAIL_CONFIG_ERROR?: string;
+};
+
+export interface EnvIsolationResult {
+  success: boolean;
+  data?: ParsedEnv;
+  isolatedEmailError?: string;
+  issues?: string[];
+}
+
+export function parseEnvWithEmailIsolation(rawEnv: NodeJS.ProcessEnv): EnvIsolationResult {
+  const initial = envSchema.safeParse(rawEnv);
+  if (initial.success) {
+    return { success: true, data: initial.data };
+  }
+
+  const allIssuesAreEmailOnly = initial.error.issues.every((issue) => {
+    const field = String(issue.path[0] || '');
+    return EMAIL_ISOLATED_FIELDS.has(field);
+  });
+
+  if (!allIssuesAreEmailOnly) {
+    return {
+      success: false,
+      issues: initial.error.issues.map((issue) => `  - ${issue.path.join('.') || 'env'}: ${issue.message}`),
+    };
+  }
+
+  const sanitizedDiagnostic = initial.error.issues
+    .map((issue) => `${issue.path.join('.') || 'email'}: ${issue.message}`)
+    .join('; ');
+
+  const isolatedEnv: NodeJS.ProcessEnv = {
+    ...rawEnv,
+    EMAIL_ENABLED: 'false',
+    EMAIL_API_KEY: '',
+    EMAIL_FROM: '',
+  };
+
+  for (const issue of initial.error.issues) {
+    const field = String(issue.path[0] || '');
+    if (
+      field === 'NOTIFICATION_RECEIVER_EMAIL' ||
+      field === 'EMAIL_REPLY_TO' ||
+      field === 'HR_NOTIFICATION_EMAIL'
+    ) {
+      isolatedEnv[field] = '';
+    }
+  }
+
+  const fallback = envSchema.safeParse(isolatedEnv);
+  if (!fallback.success) {
+    return {
+      success: false,
+      issues: fallback.error.issues.map((issue) => `  - ${issue.path.join('.') || 'env'}: ${issue.message}`),
+    };
+  }
+
+  return {
+    success: true,
+    isolatedEmailError: sanitizedDiagnostic,
+    data: {
+      ...fallback.data,
+      EMAIL_CONFIG_ERROR: sanitizedDiagnostic,
+    },
+  };
+}
+
 export { envSchema };
 
-const parsed = envSchema.safeParse(process.env);
+const resolved = parseEnvWithEmailIsolation(process.env);
 
-if (!parsed.success) {
-  const issues = parsed.error.issues
-    .map((issue) => `  - ${issue.path.join('.') || 'env'}: ${issue.message}`)
-    .join('\n');
+if (!resolved.success || !resolved.data) {
+  const issues = (resolved.issues || ['  - env: Invalid configuration']).join('\n');
   // eslint-disable-next-line no-console
   console.error(`\n❌ [CONFIGURATION ERROR] Invalid or missing environment variables:\n${issues}\n`);
   process.exit(1);
 }
 
-export const env = parsed.data;
+if (resolved.isolatedEmailError) {
+  // eslint-disable-next-line no-console
+  console.warn(
+    `[EMAIL FEATURE ISOLATED]: Email notifications disabled because configuration is incomplete or invalid (${resolved.isolatedEmailError}). Core API, public website, and lead persistence remain operational.`
+  );
+}
+
+export const env: ParsedEnv = resolved.data;

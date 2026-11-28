@@ -88,6 +88,23 @@ function createInitialState() {
         displayOrder: 1,
       },
     ],
+    careers: [
+      {
+        _id: 'career-1',
+        title: 'Senior Communications Strategist',
+        slug: 'senior-communications-strategist',
+        department: 'Corporate Advisory',
+        location: 'Faridabad / NCR',
+        employmentType: 'Full-Time',
+        summary: 'Advise leadership teams on strategic corporate narratives and media relations.',
+        description: 'Lead client mandates across corporate communications and media briefings.',
+        responsibilities: ['Lead client editorial strategy and briefing preparation.'],
+        requirements: ['5+ years in corporate PR or strategic communications.'],
+        active: true,
+        status: 'published',
+        applicationsAvailable: false,
+      },
+    ],
     mediaAssets: [
       {
         _id: 'media-1',
@@ -338,8 +355,24 @@ const server = http.createServer(async (req, res) => {
       meta: buildMeta(published.length),
     });
   }
+  if (pathname === '/api/careers' && req.method === 'GET') {
+    const published = state.careers.filter((c) => c.status === 'published' && c.active);
+    return sendJson(req, res, 200, {
+      success: true,
+      data: published,
+      meta: buildMeta(published.length),
+    });
+  }
+  if (pathname.startsWith('/api/careers/') && req.method === 'GET') {
+    const slug = decodeURIComponent(pathname.slice('/api/careers/'.length));
+    const found = state.careers.find((c) => c.slug === slug && c.status === 'published' && c.active);
+    if (!found) {
+      return sendJson(req, res, 404, { success: false, error: { code: 'NOT_FOUND', message: 'Not found' } });
+    }
+    return sendJson(req, res, 200, { success: true, data: found });
+  }
   if (
-    ['/api/clients', '/api/case-studies', '/api/media-mentions', '/api/awards', '/api/gallery', '/api/team', '/api/careers'].includes(
+    ['/api/clients', '/api/case-studies', '/api/media-mentions', '/api/awards', '/api/gallery', '/api/team'].includes(
       pathname
     ) &&
     req.method === 'GET'

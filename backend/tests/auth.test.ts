@@ -226,6 +226,111 @@ describe('Google OAuth & Authentication Module', () => {
       const meAfter = await agent.get('/api/auth/me');
       expect(meAfter.status).toBe(401);
     });
+
+    it('should immediately revoke an active session with 403 and clear cookie if email is removed from ADMIN_ALLOWED_EMAILS', async () => {
+      const { agent } = await createAuthenticatedSession({
+        role: 'EDITOR',
+        email: 'editor@kalka.co',
+      });
+
+      const okBefore = await agent.get('/api/auth/me');
+      expect(okBefore.status).toBe(200);
+
+      // Simulate administrator account still active in DB, but removed from ADMIN_ALLOWED_EMAILS
+      vi.spyOn(User, 'findById').mockResolvedValueOnce({
+        _id: '507f1f77bcf86cd799439011',
+        id: '507f1f77bcf86cd799439011',
+        email: 'removed@kalka.co',
+        name: 'Removed Admin',
+        role: 'SUPER_ADMIN',
+        active: true,
+      } as any);
+
+      const revokedRes = await agent.get('/api/admin/users');
+      expect(revokedRes.status).toBe(403);
+      expect(revokedRes.body.error.code).toBe('UNAUTHORIZED_ADMIN');
+      const clearedCookie = (revokedRes.headers['set-cookie'] || []).find((c: string) =>
+        c.includes('kalka.sid=')
+      );
+      expect(clearedCookie).toBeDefined();
+
+      // Session destroyed in store: subsequent call is now unauthenticated
+      const afterRevoke = await agent.get('/api/auth/me');
+      expect(afterRevoke.status).toBe(401);
+      expect(afterRevoke.body.error.code).toBe('UNAUTHORIZED');
+    });
+
+    it('should accept case-normalized allowlisted email in active session middleware', async () => {
+      const { agent } = await createAuthenticatedSession({
+        role: 'EDITOR',
+        email: 'ADMIN@KALKA.CO',
+      });
+      const res = await agent.get('/api/auth/me');
+      expect(res.status).toBe(200);
+    });
+
+    it('should still reject removed administrator with 403 and clear cookie even if session destroy errors', async () => {
+      const { agent } = await createAuthenticatedSession({
+        role: 'EDITOR',
+        email: 'editor@kalka.co',
+      });
+
+      const storeError = new Error('Simulated store unavailable');
+      vi.spyOn(User, 'findById').mockResolvedValueOnce({
+        _id: '507f1f77bcf86cd799439011',
+        id: '507f1f77bcf86cd799439011',
+        email: 'removed@kalka.co',
+        name: 'Removed Admin',
+        role: 'EDITOR',
+        active: true,
+      } as any);
+
+      // Inject failing destroy via express-session store mock on MemoryStore.prototype.destroy
+      const { MemoryStore } = await import('express-session');
+      const destroySpy = vi
+        .spyOn(MemoryStore.prototype, 'destroy')
+        .mockImplementationOnce((_sid, cb) => cb?.(storeError));
+
+      const res = await agent.get('/api/auth/me');
+      expect(destroySpy).toHaveBeenCalled();
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('UNAUTHORIZED_ADMIN');
+      const clearedCookie = (res.headers['set-cookie'] || []).find((c: string) =>
+        c.includes('kalka.sid=')
+      );
+      expect(clearedCookie).toBeDefined();
+    });
+
+    it('should time out stalled session store destroy cleanly and still return 403 with cleared cookie', async () => {
+      const { agent } = await createAuthenticatedSession({
+        role: 'EDITOR',
+        email: 'editor@kalka.co',
+      });
+
+      vi.spyOn(User, 'findById').mockResolvedValueOnce({
+        _id: '507f1f77bcf86cd799439011',
+        id: '507f1f77bcf86cd799439011',
+        email: 'removed@kalka.co',
+        name: 'Removed Admin',
+        role: 'EDITOR',
+        active: true,
+      } as any);
+
+      const { MemoryStore } = await import('express-session');
+      let lateCallback: ((err?: unknown) => void) | undefined;
+      const stalledDestroySpy = vi
+        .spyOn(MemoryStore.prototype, 'destroy')
+        .mockImplementationOnce((_sid, cb) => {
+          lateCallback = cb; // deliberately never invokes callback promptly
+        });
+
+      const res = await agent.get('/api/auth/me');
+      expect(stalledDestroySpy).toHaveBeenCalled();
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('UNAUTHORIZED_ADMIN');
+      // Invoking late callback afterward must remain a safe no-op
+      expect(() => lateCallback?.(null)).not.toThrow();
+    });
   });
 
   describe('RBAC & Permissions Matrix', () => {

@@ -647,6 +647,143 @@ describe('Phase 2D — Career Applications, Private Resume Storage & Recruitment
       ) as any;
       await expect(r2.getObject('resumes/huge.pdf')).rejects.toMatchObject({ statusCode: 502 });
 
+      // Malformed Content-Length header on GetObject
+      global.fetch = vi.fn().mockResolvedValueOnce(
+        new Response('small-body', {
+          status: 200,
+          headers: { 'content-length': 'not-a-number' },
+        })
+      ) as any;
+      await expect(r2.getObject('resumes/bad-length.pdf')).rejects.toMatchObject({ statusCode: 502 });
+
+      // Streamed chunked response exceeding MAX_RESUME_DOWNLOAD_BYTES without Content-Length cancels early
+      let chunksPulled = 0;
+      let streamCancelled = false;
+      const chunkSize = 2 * 1024 * 1024; // 2 MB chunks -> 6 pulls exceeds 10 MB bound
+      const oversizedStream = new ReadableStream<Uint8Array>({
+        pull(controller) {
+          chunksPulled += 1;
+          if (chunksPulled > 12) {
+            controller.close();
+            return;
+          }
+          controller.enqueue(new Uint8Array(chunkSize));
+        },
+        cancel() {
+          streamCancelled = true;
+        },
+      });
+      global.fetch = vi.fn().mockResolvedValueOnce(
+        new Response(oversizedStream, { status: 200 })
+      ) as any;
+      await expect(r2.getObject('resumes/chunked-overflow.pdf')).rejects.toMatchObject({
+        statusCode: 502,
+        errorCode: 'RESUME_STORAGE_FAILED',
+      });
+      expect(streamCancelled).toBe(true);
+      expect(chunksPulled).toBeLessThanOrEqual(7);
+
+      // Exact MAX_RESUME_DOWNLOAD_BYTES payload accepted; MAX_RESUME_DOWNLOAD_BYTES + 1 rejected; null body fails closed
+      const exactLimitStream = new ReadableStream<Uint8Array>({
+        start(ctrl) {
+          ctrl.enqueue(new Uint8Array(MAX_RESUME_DOWNLOAD_BYTES));
+          ctrl.close();
+        },
+      });
+      global.fetch = vi.fn().mockResolvedValueOnce(
+        new Response(exactLimitStream, { status: 200 })
+      ) as any;
+      const exactResult = await r2.getObject('resumes/exact-limit.pdf');
+      expect(exactResult.sizeBytes).toBe(MAX_RESUME_DOWNLOAD_BYTES);
+
+      const plusOneStream = new ReadableStream<Uint8Array>({
+        start(ctrl) {
+          ctrl.enqueue(new Uint8Array(MAX_RESUME_DOWNLOAD_BYTES + 1));
+          ctrl.close();
+        },
+      });
+      global.fetch = vi.fn().mockResolvedValueOnce(
+        new Response(plusOneStream, { status: 200 })
+      ) as any;
+      await expect(r2.getObject('resumes/limit-plus-one.pdf')).rejects.toMatchObject({
+        statusCode: 502,
+        errorCode: 'RESUME_STORAGE_FAILED',
+      });
+
+      global.fetch = vi.fn().mockResolvedValueOnce(
+        new Response(null, { status: 200 })
+      ) as any;
+      await expect(r2.getObject('resumes/empty-null.pdf')).rejects.toMatchObject({
+        statusCode: 502,
+        errorCode: 'RESUME_STORAGE_FAILED',
+      });
+
+      // Stalled reader.read() aborts promptly via signal without hanging indefinitely
+      let stalledCancelled = false;
+      const stalledStream = new ReadableStream<Uint8Array>({
+        pull() {
+          return new Promise<void>(() => {
+            // intentionally never resolves upstream chunk
+          });
+        },
+        cancel() {
+          stalledCancelled = true;
+        },
+      });
+      global.fetch = vi.fn().mockResolvedValueOnce(
+        new Response(stalledStream, { status: 200 })
+      ) as any;
+      const disconnectAbort = new AbortController();
+      setTimeout(() => disconnectAbort.abort(), 30);
+      await expect(
+        r2.getObject('resumes/stalled.pdf', { signal: disconnectAbort.signal })
+      ).rejects.toMatchObject({
+        statusCode: 503,
+        errorCode: 'RESUME_STORAGE_UNAVAILABLE',
+      });
+      expect(stalledCancelled).toBe(true);
+
+      // Bounded resume download concurrency caps at 4 and returns 429 RESUME_DOWNLOAD_BUSY on 5th concurrent request
+      const { agent: hrAgent } = await createAuthenticatedSession({ role: 'HR_MANAGER' });
+      const appId = '65f1a2b3c4d5e6f7a8b9c099';
+      vi.spyOn(CareerApplication, 'findById').mockImplementation(() => ({
+        select: () => ({
+          lean: vi.fn().mockResolvedValue({
+            _id: appId,
+            applicationRef: 'APP-20261129-CONC01',
+            resume: { provider: 'memory-test', objectKey: 'resumes/conc.pdf', originalFilename: 'cv.pdf' },
+          }),
+        }),
+      }) as any);
+
+      let releasePending!: () => void;
+      const blocker = new Promise<void>((resolve) => {
+        releasePending = resolve;
+      });
+      resumeStorageService.setProviderOverrideForTest({
+        name: 'memory-test',
+        isAvailable: () => true,
+        putObject: vi.fn(),
+        deleteObject: vi.fn(),
+        getObject: vi.fn().mockImplementation(async () => {
+          await blocker;
+          return { buffer: createValidPdfBuffer('Concurrent'), contentType: 'application/pdf', sizeBytes: 42 };
+        }),
+      } as any);
+
+      const inFlight = Array.from({ length: 4 }, () =>
+        hrAgent.get(`/api/admin/career-applications/${appId}/resume`).then((r) => r)
+      );
+      await new Promise((r) => setTimeout(r, 40));
+      const fifth = await hrAgent.get(`/api/admin/career-applications/${appId}/resume`);
+      expect(fifth.status).toBe(429);
+      expect(fifth.body.error.code).toBe('RESUME_DOWNLOAD_BUSY');
+
+      releasePending();
+      const finished = await Promise.all(inFlight);
+      expect(finished.every((r) => r.status === 200)).toBe(true);
+      resumeStorageService.setProviderOverrideForTest(null);
+
       // Transport timeout on DeleteObject wraps safely as AppError 503
       const abortErr = Object.assign(new Error('The operation was aborted'), { name: 'AbortError' });
       global.fetch = vi.fn().mockRejectedValueOnce(abortErr) as any;

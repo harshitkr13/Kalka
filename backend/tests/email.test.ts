@@ -14,7 +14,7 @@ import {
   OFFICIAL_CONTACT_EMAIL,
 } from '../src/services/email/email.templates';
 import { EmailRuntimeConfig, LeadNotificationPayload } from '../src/services/email/email.types';
-import { envSchema } from '../src/config/env';
+import { envSchema, parseEnvWithEmailIsolation } from '../src/config/env';
 import { logger } from '../src/utils/logger';
 
 function createValidConfig(overrides: Partial<EmailRuntimeConfig> = {}): EmailRuntimeConfig {
@@ -554,6 +554,37 @@ describe('Phase 2C — Transactional Email Service (Resend) & Secure Templates',
       expect(loggedText).not.toContain('confidential.prospect@enterprise.in');
       expect(loggedText).not.toContain('Sensitive brief text here');
       expect(maskEmailForLog('ananya@enterprise.in')).toBe('a***@enterprise.in');
+    });
+
+    it('isolates invalid EMAIL_ENABLED=true or malformed email env config at feature boundary without crashing backend startup', () => {
+      const secretToken = 're_invalid_key_value_should_never_leak';
+      const isolated = parseEnvWithEmailIsolation({
+        MONGODB_URI: 'mongodb://localhost:27017/test',
+        GOOGLE_CLIENT_ID: 'client-id',
+        GOOGLE_CLIENT_SECRET: 'client-secret',
+        SESSION_SECRET: 'a_very_long_test_session_secret_value_min_32_chars',
+        EMAIL_ENABLED: 'true',
+        EMAIL_API_KEY: secretToken,
+        EMAIL_FROM: 'malformed-sender',
+        NOTIFICATION_RECEIVER_EMAIL: 'not-an-email',
+      });
+
+      expect(isolated.success).toBe(true);
+      expect(isolated.data?.EMAIL_ENABLED).toBe(false);
+      expect(isolated.data?.EMAIL_API_KEY).toBe('');
+      expect(isolated.isolatedEmailError).toBeDefined();
+      expect(isolated.isolatedEmailError).not.toContain(secretToken);
+
+      const fatal = parseEnvWithEmailIsolation({
+        MONGODB_URI: '',
+        GOOGLE_CLIENT_ID: 'client-id',
+        GOOGLE_CLIENT_SECRET: 'client-secret',
+        SESSION_SECRET: 'short',
+        EMAIL_ENABLED: 'true',
+        EMAIL_API_KEY: '',
+      });
+
+      expect(fatal.success).toBe(false);
     });
   });
 });

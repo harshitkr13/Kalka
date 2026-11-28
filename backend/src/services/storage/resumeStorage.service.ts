@@ -261,6 +261,20 @@ export interface R2StorageConfig {
  * Private Cloudflare R2 object-storage client using S3-compatible AWS Signature Version 4.
  * All requests run strictly server-side; zero public CDN URLs are created or returned.
  */
+const STREAM_CANCEL_BOUND_MS = 50;
+
+async function cancelStreamSafely(cancelFn: (() => Promise<unknown>) | undefined): Promise<void> {
+  if (!cancelFn) return;
+  try {
+    await Promise.race([
+      cancelFn().catch(() => undefined),
+      new Promise<void>((resolve) => setTimeout(resolve, STREAM_CANCEL_BOUND_MS)),
+    ]);
+  } catch {
+    // Cleanup failures must never mask original storage errors
+  }
+}
+
 export class R2S3ResumeStorageProvider implements ResumeStorageProvider {
   readonly name: ResumeStorageProviderName = 'r2';
   private readonly configOverride?: R2StorageConfig;
@@ -416,12 +430,23 @@ export class R2S3ResumeStorageProvider implements ResumeStorageProvider {
     }
   }
 
-  async getObject(objectKey: string): Promise<DownloadedResumeObject> {
+  async getObject(
+    objectKey: string,
+    options?: { signal?: AbortSignal }
+  ): Promise<DownloadedResumeObject> {
     if (!this.isAvailable()) {
       throw new AppError(
         'Private resume storage credentials are incomplete.',
         503,
         'RESUME_STORAGE_UNAVAILABLE'
+      );
+    }
+
+    if (options?.signal?.aborted) {
+      throw new AppError(
+        'Resume download aborted by caller.',
+        499,
+        'RESUME_DOWNLOAD_ABORTED'
       );
     }
 
@@ -432,6 +457,8 @@ export class R2S3ResumeStorageProvider implements ResumeStorageProvider {
     });
 
     const controller = new AbortController();
+    const onExternalAbort = () => controller.abort();
+    options?.signal?.addEventListener('abort', onExternalAbort, { once: true });
     const timeout = setTimeout(() => controller.abort(), STORAGE_REQUEST_TIMEOUT_MS);
 
     try {
@@ -442,11 +469,13 @@ export class R2S3ResumeStorageProvider implements ResumeStorageProvider {
       });
 
       if (response.status === 404) {
+        await cancelStreamSafely(() => response.body?.cancel?.() as Promise<unknown>);
         throw AppError.notFound('Resume object could not be found in private storage');
       }
 
       if (!response.ok) {
         logger.error(`[RESUME STORAGE]: GetObject failed with HTTP ${response.status} for key=${objectKey}`);
+        await cancelStreamSafely(() => response.body?.cancel?.() as Promise<unknown>);
         throw new AppError(
           'Unable to retrieve resume document at this time.',
           503,
@@ -455,10 +484,20 @@ export class R2S3ResumeStorageProvider implements ResumeStorageProvider {
       }
 
       const contentLengthHeader = response.headers?.get?.('content-length');
-      if (contentLengthHeader) {
-        const declaredSize = Number(contentLengthHeader);
-        if (Number.isFinite(declaredSize) && declaredSize > MAX_RESUME_DOWNLOAD_BYTES) {
-          logger.error(`[RESUME STORAGE]: GetObject aborted because declared size ${declaredSize} exceeds limit`);
+      if (contentLengthHeader !== null && contentLengthHeader !== undefined) {
+        const trimmedLength = contentLengthHeader.trim();
+        if (!/^\d+$/.test(trimmedLength)) {
+          await cancelStreamSafely(() => response.body?.cancel?.() as Promise<unknown>);
+          throw new AppError(
+            'Stored resume object returned malformed Content-Length metadata.',
+            502,
+            'RESUME_STORAGE_FAILED'
+          );
+        }
+        const declaredSize = Number(trimmedLength);
+        if (!Number.isSafeInteger(declaredSize) || declaredSize <= 0 || declaredSize > MAX_RESUME_DOWNLOAD_BYTES) {
+          logger.error(`[RESUME STORAGE]: GetObject aborted because declared size ${declaredSize} is out of bounds`);
+          await cancelStreamSafely(() => response.body?.cancel?.() as Promise<unknown>);
           throw new AppError(
             'Stored resume object exceeds safe download size bounds.',
             502,
@@ -467,8 +506,76 @@ export class R2S3ResumeStorageProvider implements ResumeStorageProvider {
         }
       }
 
-      const arrayBuf = await response.arrayBuffer();
-      const buffer = Buffer.from(arrayBuf);
+      if (!response.body || typeof response.body.getReader !== 'function') {
+        throw new AppError(
+          'Retrieved resume object is empty or unstreamable.',
+          502,
+          'RESUME_STORAGE_FAILED'
+        );
+      }
+
+      const reader = response.body.getReader();
+      const chunks: Uint8Array[] = [];
+      let totalBytes = 0;
+      let streamCompleted = false;
+
+      type StreamChunkResult = Awaited<ReturnType<typeof reader.read>>;
+      const readChunkWithAbort = async (): Promise<StreamChunkResult> => {
+        if (controller.signal.aborted) {
+          throw new Error('Resume stream aborted by deadline or caller');
+        }
+        return new Promise<StreamChunkResult>((resolve, reject) => {
+          const onAbort = () => {
+            reject(new Error('Resume stream aborted by deadline or caller'));
+          };
+          controller.signal.addEventListener('abort', onAbort, { once: true });
+          reader.read().then(
+            (resChunk) => {
+              controller.signal.removeEventListener('abort', onAbort);
+              resolve(resChunk);
+            },
+            (err) => {
+              controller.signal.removeEventListener('abort', onAbort);
+              reject(err);
+            }
+          );
+        });
+      };
+
+      try {
+        for (
+          let readResult = await readChunkWithAbort();
+          !readResult.done;
+          readResult = await readChunkWithAbort()
+        ) {
+          const value = readResult.value;
+          if (!value || value.byteLength === 0) continue;
+
+          totalBytes += value.byteLength;
+          if (totalBytes > MAX_RESUME_DOWNLOAD_BYTES) {
+            await cancelStreamSafely(() => reader.cancel());
+            controller.abort();
+            throw new AppError(
+              'Retrieved resume object exceeds safe download bounds.',
+              502,
+              'RESUME_STORAGE_FAILED'
+            );
+          }
+          chunks.push(value);
+        }
+        streamCompleted = true;
+      } finally {
+        if (!streamCompleted) {
+          await cancelStreamSafely(() => reader.cancel());
+        }
+        try {
+          reader.releaseLock();
+        } catch {
+          // ignore already-released reader lock
+        }
+      }
+
+      const buffer = Buffer.concat(chunks, totalBytes);
       if (buffer.length === 0 || buffer.length > MAX_RESUME_DOWNLOAD_BYTES) {
         throw new AppError(
           'Retrieved resume object is empty or exceeds safe download bounds.',
@@ -491,6 +598,7 @@ export class R2S3ResumeStorageProvider implements ResumeStorageProvider {
       );
     } finally {
       clearTimeout(timeout);
+      options?.signal?.removeEventListener('abort', onExternalAbort);
     }
   }
 

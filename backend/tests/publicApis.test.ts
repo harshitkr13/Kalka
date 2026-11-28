@@ -18,7 +18,9 @@ import { Settings } from '../src/models/Settings';
 describe('Public Content API Endpoints', () => {
   it('GET /api/settings should return settings envelope with defaults even when DB empty', async () => {
     vi.spyOn(Settings, 'findOne').mockReturnValue({
-      lean: vi.fn().mockResolvedValue(null),
+      sort: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue(null),
+      }),
     } as any);
 
     const res = await request(app).get('/api/settings');

@@ -350,16 +350,31 @@ export async function archiveCareerApplication(
   }
 }
 
+const MAX_CONCURRENT_RESUME_DOWNLOADS = 4;
+let activeResumeDownloads = 0;
+
 export async function downloadCareerApplicationResume(
   req: Request,
   res: Response,
   next: NextFunction
 ): Promise<void> {
+  let slotAcquired = false;
   try {
     const { id } = req.params;
     if (!mongoose.Types.ObjectId.isValid(id)) {
       throw new AppError('Invalid application ID format', 400, 'INVALID_IDENTIFIER');
     }
+
+    if (activeResumeDownloads >= MAX_CONCURRENT_RESUME_DOWNLOADS) {
+      throw new AppError(
+        'Too many concurrent resume downloads are in progress. Please retry in a moment.',
+        429,
+        'RESUME_DOWNLOAD_BUSY'
+      );
+    }
+
+    activeResumeDownloads += 1;
+    slotAcquired = true;
 
     const application = await CareerApplication.findById(id)
       .select('applicationRef resume')
@@ -385,7 +400,22 @@ export async function downloadCareerApplicationResume(
       );
     }
 
-    const downloaded = await storageProvider.getObject(application.resume.objectKey);
+    const disconnectController = new AbortController();
+    const onPrematureClose = () => {
+      if (!res.writableFinished) {
+        disconnectController.abort();
+      }
+    };
+    res.once('close', onPrematureClose);
+
+    let downloaded;
+    try {
+      downloaded = await storageProvider.getObject(application.resume.objectKey, {
+        signal: disconnectController.signal,
+      });
+    } finally {
+      res.removeListener('close', onPrematureClose);
+    }
     const safeDownloadName = sanitizePdfFilename(
       `${application.applicationRef}-${application.resume.originalFilename || 'resume.pdf'}`
     );
@@ -399,6 +429,10 @@ export async function downloadCareerApplicationResume(
     res.status(200).send(downloaded.buffer);
   } catch (error) {
     next(error);
+  } finally {
+    if (slotAcquired) {
+      activeResumeDownloads = Math.max(0, activeResumeDownloads - 1);
+    }
   }
 }
 

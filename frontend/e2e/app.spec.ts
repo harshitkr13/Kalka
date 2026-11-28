@@ -101,6 +101,12 @@ test.describe('Phase 2H Lightweight End-to-End Critical Paths (Chromium)', () =>
     await page.goto('/contact');
     await expect(page.getByText('Faridabad Headquarters')).toBeVisible();
 
+    // Careers detail communicates disabled resume intake safely (zero-cost safety gate)
+    await page.goto('/careers/senior-communications-strategist');
+    await expect(page.getByRole('heading', { name: 'Senior Communications Strategist' })).toBeVisible();
+    await expect(page.getByText(/Online Applications Temporarily Unavailable/i)).toBeVisible();
+    await page.goto('/contact');
+
     await page.getByLabel(/Full Name \*/i).fill('Neha Kulkarni');
     await page.getByLabel(/Corporate Email \*/i).fill('neha@corp.in');
     await page.getByLabel(/Organization \/ Enterprise \*/i).fill('Kulkarni Advisory');

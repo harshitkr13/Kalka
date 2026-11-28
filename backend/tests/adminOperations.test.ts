@@ -312,9 +312,11 @@ describe('Phase 2G — Admin Dashboard Refinement, News, Settings, Offices, User
 
       // Public GET /api/settings excludes internal singletonKey & updatedBy and keeps cleared optional fields undefined
       vi.spyOn(Settings, 'findOne').mockReturnValue({
-        lean: vi.fn().mockResolvedValue({
-          ...afterAtomicUpdate,
-          updatedBy: '507f1f77bcf86cd799439011',
+        sort: vi.fn().mockReturnValue({
+          lean: vi.fn().mockResolvedValue({
+            ...afterAtomicUpdate,
+            updatedBy: '507f1f77bcf86cd799439011',
+          }),
         }),
       } as any);
 
@@ -698,6 +700,7 @@ describe('Phase 2G — Admin Dashboard Refinement, News, Settings, Offices, User
         return Promise.resolve({
           _id: '507f1f77bcf86cd799439011',
           id: '507f1f77bcf86cd799439011',
+          email: 'lead_manager@kalka.co',
           role: 'LEAD_MANAGER',
           active: true,
         }) as any;

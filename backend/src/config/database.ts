@@ -13,7 +13,12 @@ if (env.MONGODB_URI.startsWith('mongodb+srv://')) {
   }
 }
 
-export async function connectDatabase(): Promise<typeof mongoose> {
+export interface ConnectDatabaseOptions {
+  autoIndex?: boolean;
+  autoCreate?: boolean;
+}
+
+export async function connectDatabase(options: ConnectDatabaseOptions = {}): Promise<typeof mongoose> {
   try {
     // Redact host/cluster safely without printing credentials or sensitive query params
     let safeTarget = 'remote cluster';
@@ -33,6 +38,8 @@ export async function connectDatabase(): Promise<typeof mongoose> {
     const conn = await mongoose.connect(env.MONGODB_URI, {
       serverSelectionTimeoutMS: 15000,
       connectTimeoutMS: 15000,
+      ...(options.autoIndex !== undefined ? { autoIndex: options.autoIndex } : {}),
+      ...(options.autoCreate !== undefined ? { autoCreate: options.autoCreate } : {}),
     });
 
     logger.info('MongoDB connected successfully');

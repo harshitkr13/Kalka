@@ -31,6 +31,6 @@ export interface ResumeStorageProvider {
     careerId: string;
     file: ValidatedPdfUpload;
   }): Promise<StoredResumeObject>;
-  getObject(objectKey: string): Promise<DownloadedResumeObject>;
+  getObject(objectKey: string, options?: { signal?: AbortSignal }): Promise<DownloadedResumeObject>;
   deleteObject(objectKey: string): Promise<void>;
 }

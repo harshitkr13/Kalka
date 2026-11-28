@@ -35,7 +35,8 @@ export default defineConfig({
       CORS_ORIGIN: 'http://localhost:3000,https://kalka-ten.vercel.app',
       CORS_PREVIEW_ORIGINS: '',
       SESSION_SECRET: 'test_session_secret_min_32_characters_long_for_vitest_mocking',
-      ADMIN_ALLOWED_EMAILS: 'admin@kalka.co,editor@kalka.co',
+      ADMIN_ALLOWED_EMAILS:
+        'admin@kalka.co,super_admin@kalka.co,content_manager@kalka.co,editor@kalka.co,lead_manager@kalka.co,hr_manager@kalka.co,demoted@kalka.co',
       EMAIL_ENABLED: 'false',
       EMAIL_API_KEY: '',
       EMAIL_FROM: '',

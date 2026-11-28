@@ -11,6 +11,36 @@ export type SeedUpdatePolicy = 'insert-only' | 'overwrite';
 export interface SeedExecutionOptions {
   allowProduction?: boolean;
   updatePolicy?: SeedUpdatePolicy;
+  dryRun?: boolean;
+}
+
+export interface MigrationPlanCollectionSummary {
+  collection: 'services' | 'industries' | 'clients' | 'offices' | 'settings';
+  targetCount: number;
+  existingMatchedCount: number;
+  missingInsertCount: number;
+  duplicateKeysDetected: string[];
+  policy: SeedUpdatePolicy;
+}
+
+export interface MigrationDryRunSummary {
+  dryRun: true;
+  policy: SeedUpdatePolicy;
+  databaseTarget: string;
+  targetEnvironment: 'local' | 'remote-or-production-explicitly-authorized';
+  collections: MigrationPlanCollectionSummary[];
+}
+
+function getRedactedDatabaseTarget(uri: string | undefined): string {
+  if (!uri || !uri.trim()) return 'unconfigured';
+  try {
+    const trimmed = uri.trim();
+    const afterScheme = trimmed.replace(/^mongodb(?:\+srv)?:\/\//i, '');
+    const hostAndDb = afterScheme.includes('@') ? afterScheme.split('@')[1] || '' : afterScheme;
+    return hostAndDb.split('?')[0] || 'configured-cluster';
+  } catch {
+    return 'configured-cluster';
+  }
 }
 
 const LOCAL_DB_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
@@ -53,8 +83,110 @@ export function assertSafeSeedEnvironment(options: SeedExecutionOptions = {}): v
   }
 }
 
+export async function inspectMigrationPlan(
+  options: SeedExecutionOptions = {}
+): Promise<MigrationDryRunSummary> {
+  assertSafeSeedEnvironment(options);
+  const updatePolicy: SeedUpdatePolicy = options.updatePolicy ?? 'insert-only';
+  const targetEnvironment =
+    process.env.NODE_ENV === 'production' || isRemoteDatabaseUri(process.env.MONGODB_URI)
+      ? 'remote-or-production-explicitly-authorized'
+      : 'local';
+
+  const serviceSlugs = [
+    'public-relations',
+    'media-relations',
+    'corporate-communications',
+    'reputation-management',
+    'thought-leadership',
+    'content-development',
+    'crisis-communications',
+    'brand-positioning',
+    'digital-communications',
+  ];
+  const industrySlugs = officialIndustriesData.map((i) => i.slug);
+  const clientSlugs = officialClientsData.map((c) => c.slug);
+
+  const countDuplicates = (values: string[]): string[] => {
+    const counts = new Map<string, number>();
+    for (const v of values) {
+      counts.set(v, (counts.get(v) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .filter(([, count]) => count > 1)
+      .map(([key]) => key);
+  };
+
+  const [existingServices, existingIndustries, existingClients, existingOffices, existingSettingsCount] =
+    await Promise.all([
+      Service.find({ slug: { $in: serviceSlugs } }).select('slug').lean(),
+      Industry.find({ slug: { $in: industrySlugs } }).select('slug').lean(),
+      Client.find({ slug: { $in: clientSlugs } }).select('slug').lean(),
+      Office.find({ name: 'Faridabad Headquarters' }).select('name').lean(),
+      Settings.countDocuments(),
+    ]);
+
+  const serviceMatched = new Set(existingServices.map((d) => String(d.slug)));
+  const industryMatched = new Set(existingIndustries.map((d) => String(d.slug)));
+  const clientMatched = new Set(existingClients.map((d) => String(d.slug)));
+
+  return {
+    dryRun: true,
+    policy: updatePolicy,
+    databaseTarget: getRedactedDatabaseTarget(process.env.MONGODB_URI),
+    targetEnvironment,
+    collections: [
+      {
+        collection: 'services',
+        targetCount: serviceSlugs.length,
+        existingMatchedCount: serviceMatched.size,
+        missingInsertCount: serviceSlugs.filter((s) => !serviceMatched.has(s)).length,
+        duplicateKeysDetected: countDuplicates(existingServices.map((d) => String(d.slug))),
+        policy: updatePolicy,
+      },
+      {
+        collection: 'industries',
+        targetCount: industrySlugs.length,
+        existingMatchedCount: industryMatched.size,
+        missingInsertCount: industrySlugs.filter((s) => !industryMatched.has(s)).length,
+        duplicateKeysDetected: countDuplicates(existingIndustries.map((d) => String(d.slug))),
+        policy: updatePolicy,
+      },
+      {
+        collection: 'clients',
+        targetCount: clientSlugs.length,
+        existingMatchedCount: clientMatched.size,
+        missingInsertCount: clientSlugs.filter((s) => !clientMatched.has(s)).length,
+        duplicateKeysDetected: countDuplicates(existingClients.map((d) => String(d.slug))),
+        policy: updatePolicy,
+      },
+      {
+        collection: 'offices',
+        targetCount: 1,
+        existingMatchedCount: existingOffices.length > 0 ? 1 : 0,
+        missingInsertCount: existingOffices.length > 0 ? 0 : 1,
+        duplicateKeysDetected: countDuplicates(existingOffices.map((d) => String(d.name))),
+        policy: 'insert-only',
+      },
+      {
+        collection: 'settings',
+        targetCount: 1,
+        existingMatchedCount: existingSettingsCount > 0 ? 1 : 0,
+        missingInsertCount: existingSettingsCount > 0 ? 0 : 1,
+        duplicateKeysDetected: existingSettingsCount > 1 ? ['Settings singleton (>1 docs)'] : [],
+        policy: 'insert-only',
+      },
+    ],
+  };
+}
+
 export async function seedDatabase(options: SeedExecutionOptions = {}): Promise<void> {
   assertSafeSeedEnvironment(options);
+  if (options.dryRun) {
+    const plan = await inspectMigrationPlan(options);
+    logger.info('[SEED DRY-RUN SUMMARY]: Zero database writes performed.', plan);
+    return;
+  }
   const updatePolicy: SeedUpdatePolicy = options.updatePolicy ?? 'insert-only';
   logger.info(`Starting database seeding with official Kalka Co. records (policy=${updatePolicy})...`);
 
@@ -373,6 +505,11 @@ export const officialClientsData = [
 
 export async function seedClients(options: SeedExecutionOptions = {}): Promise<void> {
   assertSafeSeedEnvironment(options);
+  if (options.dryRun) {
+    await inspectMigrationPlan(options);
+    logger.info('[SEED DRY-RUN]: Skipped Client writes cleanly.');
+    return;
+  }
   const updatePolicy: SeedUpdatePolicy = options.updatePolicy ?? 'insert-only';
   logger.info(`Seeding official Kalka Co. approved clients roster (policy=${updatePolicy})...`);
   for (const item of officialClientsData) {
@@ -493,6 +630,16 @@ export async function seedIndustries(
   options: SeedExecutionOptions = {}
 ): Promise<{ processed: number; upserted: number; total: number }> {
   assertSafeSeedEnvironment(options);
+  if (options.dryRun) {
+    const plan = await inspectMigrationPlan(options);
+    const indPlan = plan.collections.find((c) => c.collection === 'industries');
+    logger.info('[SEED DRY-RUN]: Skipped Industry writes cleanly.', indPlan);
+    return {
+      processed: officialIndustriesData.length,
+      upserted: 0,
+      total: indPlan?.existingMatchedCount ?? 0,
+    };
+  }
   const updatePolicy: SeedUpdatePolicy = options.updatePolicy ?? 'insert-only';
   logger.info(`Starting targeted seeding for official Kalka Co. industries (policy=${updatePolicy})...`);
   let processed = 0;
@@ -526,9 +673,13 @@ if (require.main === module) {
       const updatePolicy: SeedUpdatePolicy = process.argv.includes('--overwrite-existing')
         ? 'overwrite'
         : 'insert-only';
+      const dryRun = process.argv.includes('--dry-run');
       assertSafeSeedEnvironment();
-      await connectDatabase();
-      if (process.argv.includes('--industries-only')) {
+      await connectDatabase(dryRun ? { autoIndex: false, autoCreate: false } : {});
+      if (dryRun) {
+        const plan = await inspectMigrationPlan({ updatePolicy, dryRun: true });
+        console.log(JSON.stringify(plan, null, 2));
+      } else if (process.argv.includes('--industries-only')) {
         await seedIndustries({ updatePolicy });
       } else if (process.argv.includes('--clients-only')) {
         await seedClients({ updatePolicy });

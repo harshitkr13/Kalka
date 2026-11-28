@@ -234,26 +234,24 @@ describe('Leads & Inquiry System Module (Phase 7)', () => {
       expect(res.body.error.code).toBe('INVALID_IDENTIFIER');
     });
 
-    it('LEAD_MANAGER should be able to view leads, update status, and append notes', async () => {
+    it('LEAD_MANAGER should be able to view leads, update status, and append notes atomically when active', async () => {
       const { agent } = await createAuthenticatedSession({ role: 'LEAD_MANAGER' });
       const leadId = '507f1f77bcf86cd799439055';
-      const saveSpy = vi.fn().mockResolvedValue(true);
       const mockLead = {
         _id: leadId,
         fullName: 'Aarav Mehta',
         status: 'NEW',
         priority: 'MEDIUM',
+        isArchived: false,
         notes: [] as any[],
-        save: saveSpy,
       };
 
-      vi.spyOn(Lead, 'findById')
-        .mockResolvedValueOnce(mockLead as any)
-        .mockReturnValueOnce({
-          populate: vi.fn().mockReturnValue({
-            lean: vi.fn().mockResolvedValue({ ...mockLead, status: 'CONTACTED' }),
-          }),
-        } as any);
+      vi.spyOn(Lead, 'findById').mockResolvedValueOnce(mockLead as any);
+      const atomicUpdateSpy = vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValueOnce({
+        populate: vi.fn().mockReturnValue({
+          lean: vi.fn().mockResolvedValue({ ...mockLead, status: 'CONTACTED' }),
+        }),
+      } as any);
 
       const updateRes = await agent
         .patch(`/api/admin/leads/${leadId}`)
@@ -261,12 +259,34 @@ describe('Leads & Inquiry System Module (Phase 7)', () => {
         .send({ status: 'CONTACTED' });
 
       expect(updateRes.status).toBe(200);
-      expect(saveSpy).toHaveBeenCalled();
+      expect(atomicUpdateSpy).toHaveBeenCalledWith(
+        { _id: leadId, isArchived: { $ne: true } },
+        expect.objectContaining({
+          $set: expect.objectContaining({ status: 'CONTACTED' }),
+        }),
+        expect.objectContaining({ new: true })
+      );
+
+      // Concurrent archive before write returns 409 LEAD_ARCHIVED
+      vi.spyOn(Lead, 'findById').mockResolvedValueOnce(mockLead as any);
+      vi.spyOn(Lead, 'findOneAndUpdate').mockReturnValueOnce({
+        populate: vi.fn().mockReturnValue({
+          lean: vi.fn().mockResolvedValue(null),
+        }),
+      } as any);
+      vi.spyOn(Lead, 'exists').mockResolvedValueOnce({ _id: leadId } as any);
+
+      const racedUpdateRes = await agent
+        .patch(`/api/admin/leads/${leadId}`)
+        .set('Origin', 'https://kalka-ten.vercel.app')
+        .send({ priority: 'URGENT' });
+      expect(racedUpdateRes.status).toBe(409);
+      expect(racedUpdateRes.body.error.code).toBe('LEAD_ARCHIVED');
     });
 
     it('LEAD_MANAGER must receive 403 FORBIDDEN when attempting permanent DELETE /api/admin/leads/:id', async () => {
       const { agent } = await createAuthenticatedSession({ role: 'LEAD_MANAGER' });
-      const deleteSpy = vi.spyOn(Lead, 'findByIdAndDelete');
+      const deleteSpy = vi.spyOn(Lead, 'findOneAndDelete');
 
       const res = await agent
         .delete('/api/admin/leads/507f1f77bcf86cd799439055')
@@ -277,10 +297,10 @@ describe('Leads & Inquiry System Module (Phase 7)', () => {
       expect(deleteSpy).not.toHaveBeenCalled();
     });
 
-    it('SUPER_ADMIN should succeed with 200 on DELETE /api/admin/leads/:id', async () => {
+    it('SUPER_ADMIN should succeed with 200 on DELETE /api/admin/leads/:id for active leads and block deleting archived leads with 409', async () => {
       const { agent } = await createAuthenticatedSession({ role: 'SUPER_ADMIN' });
       const leadId = '507f1f77bcf86cd799439055';
-      vi.spyOn(Lead, 'findByIdAndDelete').mockResolvedValue({ _id: leadId } as any);
+      const deleteSpy = vi.spyOn(Lead, 'findOneAndDelete').mockResolvedValueOnce({ _id: leadId } as any);
 
       const res = await agent
         .delete(`/api/admin/leads/${leadId}`)
@@ -288,6 +308,17 @@ describe('Leads & Inquiry System Module (Phase 7)', () => {
 
       expect(res.status).toBe(200);
       expect(res.body.data.id).toBe(leadId);
+      expect(deleteSpy).toHaveBeenCalledWith({ _id: leadId, isArchived: { $ne: true } });
+
+      // Archived lead is NOT deleted by findOneAndDelete -> 409 LEAD_ARCHIVED
+      vi.spyOn(Lead, 'findOneAndDelete').mockResolvedValueOnce(null as any);
+      vi.spyOn(Lead, 'exists').mockResolvedValueOnce({ _id: leadId } as any);
+
+      const archivedDeleteRes = await agent
+        .delete(`/api/admin/leads/${leadId}`)
+        .set('Origin', 'https://kalka-ten.vercel.app');
+      expect(archivedDeleteRes.status).toBe(409);
+      expect(archivedDeleteRes.body.error.code).toBe('LEAD_ARCHIVED');
     });
   });
 });

@@ -22,7 +22,9 @@ import { sanitizeForLog } from '../src/utils/logger';
 import { csrfOriginProtection } from '../src/middleware/csrf';
 import {
   assertSafeSeedEnvironment,
+  inspectMigrationPlan,
   isRemoteDatabaseUri,
+  seedClients,
   seedDatabase,
   seedIndustries,
 } from '../src/utils/seeder';
@@ -456,6 +458,40 @@ describe('Phase 2B Security & Validation Hardening', () => {
         expect.objectContaining({ $setOnInsert: expect.any(Object) }),
         expect.objectContaining({ upsert: true })
       );
+    });
+
+    it('inspectMigrationPlan and seedDatabase({ dryRun: true }) compare slugs without executing writes', async () => {
+      process.env.MONGODB_URI = 'mongodb://127.0.0.1:27017/kalka_test';
+      vi.spyOn(Service, 'find').mockReturnValue({
+        select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue([{ slug: 'public-relations' }]) }),
+      } as any);
+      vi.spyOn(Industry, 'find').mockReturnValue({
+        select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue([]) }),
+      } as any);
+      vi.spyOn(Client, 'find').mockReturnValue({
+        select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue([]) }),
+      } as any);
+      vi.spyOn(Office, 'find').mockReturnValue({
+        select: vi.fn().mockReturnValue({ lean: vi.fn().mockResolvedValue([]) }),
+      } as any);
+      vi.spyOn(Settings, 'countDocuments').mockResolvedValue(1 as any);
+
+      const upsertServiceSpy = vi.spyOn(Service, 'findOneAndUpdate');
+      const upsertIndustrySpy = vi.spyOn(Industry, 'findOneAndUpdate');
+
+      const plan = await inspectMigrationPlan({ dryRun: true });
+      expect(plan.dryRun).toBe(true);
+      expect(plan.databaseTarget).toBe('127.0.0.1:27017/kalka_test');
+      expect(plan.collections.find((c) => c.collection === 'services')?.missingInsertCount).toBe(8);
+      expect(plan.collections.find((c) => c.collection === 'industries')?.missingInsertCount).toBe(10);
+      expect(plan.collections.find((c) => c.collection === 'settings')?.missingInsertCount).toBe(0);
+
+      await seedDatabase({ dryRun: true, updatePolicy: 'overwrite' });
+      const dryInd = await seedIndustries({ dryRun: true, updatePolicy: 'overwrite' });
+      expect(dryInd.upserted).toBe(0);
+      await seedClients({ dryRun: true, updatePolicy: 'overwrite' });
+      expect(upsertServiceSpy).not.toHaveBeenCalled();
+      expect(upsertIndustrySpy).not.toHaveBeenCalled();
     });
   });
 

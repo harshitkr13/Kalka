@@ -331,13 +331,20 @@ describe('Real MongoDB Indexes, Singleton Guarantees & Concurrency Integration S
     );
     expect(archived?.isArchived).toBe(true);
 
-    // Conditional non-archived mutation while archived must return null
+    // Conditional non-archived mutation or delete while archived must return null
     const blockedMutation = await Lead.findOneAndUpdate(
-      { _id: lead._id, isArchived: false },
+      { _id: lead._id, isArchived: { $ne: true } },
       { $set: { status: 'QUALIFIED' } },
       { new: true }
     );
     expect(blockedMutation).toBeNull();
+
+    const blockedDelete = await Lead.findOneAndDelete({
+      _id: lead._id,
+      isArchived: { $ne: true },
+    });
+    expect(blockedDelete).toBeNull();
+    expect(await Lead.exists({ _id: lead._id })).not.toBeNull();
 
     const restored = await Lead.findOneAndUpdate(
       { _id: lead._id, isArchived: true },

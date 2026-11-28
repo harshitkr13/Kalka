@@ -137,6 +137,16 @@ export class EmailService {
    * Never reports accepted=true unless Resend returns a 2xx response with a valid message `id`.
    */
   async sendEmail(options: SendEmailOptions): Promise<EmailSendResult> {
+    if (!this.configOverride && env.EMAIL_CONFIG_ERROR) {
+      logger.warn(`[EMAIL SERVICE]: Delivery isolated due to startup configuration diagnostic: ${env.EMAIL_CONFIG_ERROR}`);
+      return {
+        status: 'INVALID_CONFIG',
+        accepted: false,
+        retryable: false,
+        error: env.EMAIL_CONFIG_ERROR,
+      };
+    }
+
     const config = this.getConfig();
 
     if (!config.enabled) {
