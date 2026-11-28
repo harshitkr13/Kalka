@@ -230,9 +230,7 @@ const updateMediaMetadataSchema = z.object({
 
 const deleteMediaAssetBodySchema = z.object({
   confirmDelete: z.literal(true, {
-    errorMap: () => ({
-      message: 'Explicit confirmation (confirmDelete: true) is required to delete a media asset.',
-    }),
+    error: 'Explicit confirmation (confirmDelete: true) is required to delete a media asset.',
   }),
 });
 

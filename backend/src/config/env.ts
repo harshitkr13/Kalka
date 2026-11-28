@@ -39,7 +39,7 @@ const optionalEmailWithDefault = (field: string, fallback: string) =>
       const target = trimmed && trimmed.length > 0 ? trimmed : fallback;
       if (/[\r\n\0]/.test(target) || !/^[^\s<>@\r\n]+@[^\s<>@\r\n]+\.[^\s<>@\r\n]+$/.test(target)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `${field} must be a valid email address`,
         });
         return z.NEVER;
@@ -54,9 +54,10 @@ const envSchema = z.object({
   NODE_ENV: z.enum(['development', 'production', 'test']).default('development'),
   MONGODB_URI: z
     .string({
-      required_error:
-        'MONGODB_URI is required. Please set MONGODB_URI in backend/.env (e.g. MongoDB Atlas connection string)',
-      invalid_type_error: 'MONGODB_URI must be a string',
+      error: (issue) =>
+        issue.input === undefined
+          ? 'MONGODB_URI is required. Please set MONGODB_URI in backend/.env (e.g. MongoDB Atlas connection string)'
+          : 'MONGODB_URI must be a string',
     })
     .min(1, 'MONGODB_URI cannot be empty'),
   CORS_ORIGIN: z
@@ -67,7 +68,7 @@ const envSchema = z.object({
         return parseConfiguredOrigins(val);
       } catch (err) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: err instanceof Error ? err.message : 'Invalid CORS_ORIGIN configuration',
         });
         return z.NEVER;
@@ -81,7 +82,7 @@ const envSchema = z.object({
         return parseConfiguredOrigins(val);
       } catch (err) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: err instanceof Error ? err.message : 'Invalid CORS_PREVIEW_ORIGINS configuration',
         });
         return z.NEVER;
@@ -94,12 +95,12 @@ const envSchema = z.object({
   // Phase 4: Google OAuth & Session Security
   GOOGLE_CLIENT_ID: z
     .string({
-      required_error: 'GOOGLE_CLIENT_ID is required for admin authentication',
+      error: 'GOOGLE_CLIENT_ID is required for admin authentication',
     })
     .min(1, 'GOOGLE_CLIENT_ID cannot be empty'),
   GOOGLE_CLIENT_SECRET: z
     .string({
-      required_error: 'GOOGLE_CLIENT_SECRET is required for admin authentication',
+      error: 'GOOGLE_CLIENT_SECRET is required for admin authentication',
     })
     .min(1, 'GOOGLE_CLIENT_SECRET cannot be empty'),
   GOOGLE_CALLBACK_URL: z
@@ -113,7 +114,7 @@ const envSchema = z.object({
         return normalizeStrictOrigin(val);
       } catch (err) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: err instanceof Error ? err.message : 'Invalid FRONTEND_URL configuration',
         });
         return z.NEVER;
@@ -121,7 +122,7 @@ const envSchema = z.object({
     }),
   SESSION_SECRET: z
     .string({
-      required_error: 'SESSION_SECRET is required (minimum 32 characters)',
+      error: 'SESSION_SECRET is required (minimum 32 characters)',
     })
     .min(32, 'SESSION_SECRET must be at least 32 characters long'),
   ADMIN_ALLOWED_EMAILS: z
@@ -181,7 +182,7 @@ const envSchema = z.object({
 }).superRefine((data, ctx) => {
   if (data.RESUME_STORAGE_PROVIDER === 'memory-test' && data.NODE_ENV === 'production') {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       path: ['RESUME_STORAGE_PROVIDER'],
       message: 'memory-test storage provider is prohibited in production',
     });
@@ -189,7 +190,7 @@ const envSchema = z.object({
 
   if (data.MEDIA_STORAGE_PROVIDER === 'memory-test' && data.NODE_ENV !== 'test') {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       path: ['MEDIA_STORAGE_PROVIDER'],
       message: 'memory-test media storage provider is restricted strictly to isolated test environments (NODE_ENV=test)',
     });
@@ -205,7 +206,7 @@ const envSchema = z.object({
     for (const [field, val] of requiredR2Fields) {
       if (!val || /[\r\n\0\s]/.test(val)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           path: [field],
           message: `${field} is required and must be valid when RESUME_STORAGE_PROVIDER=r2`,
         });
@@ -213,14 +214,14 @@ const envSchema = z.object({
     }
     if (data.R2_ACCOUNT_ID && !/^[a-zA-Z0-9_-]+$/.test(data.R2_ACCOUNT_ID)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['R2_ACCOUNT_ID'],
         message: 'R2_ACCOUNT_ID must contain only alphanumeric, hyphen, or underscore characters',
       });
     }
     if (data.R2_BUCKET_NAME && !/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(data.R2_BUCKET_NAME)) {
       ctx.addIssue({
-        code: z.ZodIssueCode.custom,
+        code: 'custom',
         path: ['R2_BUCKET_NAME'],
         message: 'R2_BUCKET_NAME must be a valid lowercase S3/R2 bucket name (3-63 chars)',
       });
@@ -233,7 +234,7 @@ const envSchema = z.object({
 
   if (!data.EMAIL_API_KEY || /[\r\n\0\s]/.test(data.EMAIL_API_KEY) || data.EMAIL_API_KEY.length < 10) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       path: ['EMAIL_API_KEY'],
       message: 'EMAIL_API_KEY is required and must be valid when EMAIL_ENABLED=true',
     });
@@ -242,7 +243,7 @@ const envSchema = z.object({
   const fromEmailMatch = data.EMAIL_FROM.match(/^(?:[^<>\r\n]+<\s*)?([^\s<>@\r\n]+@[^\s<>@\r\n]+\.[^\s<>@\r\n]+)\s*>?$/);
   if (!data.EMAIL_FROM || /[\r\n\0]/.test(data.EMAIL_FROM) || !fromEmailMatch) {
     ctx.addIssue({
-      code: z.ZodIssueCode.custom,
+      code: 'custom',
       path: ['EMAIL_FROM'],
       message: 'EMAIL_FROM must be a valid sender address (e.g. "Kalka Co. <notifications@kalkaco.com>") when EMAIL_ENABLED=true',
     });

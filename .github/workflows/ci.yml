@@ -1,0 +1,152 @@
+name: Kalka Co. Lightweight Security & Regression CI
+
+on:
+  push:
+    branches:
+      - main
+      - master
+      - phase-2/backend-admin-refinement
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  secret-hygiene:
+    name: Secret Detection & Tracked Env Hygiene
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout full history
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Verify real env files are not tracked in Git
+        run: |
+          if git ls-files | grep -E '(^|/)\.env(\..*)?$' | grep -vE '\.env\.example$'; then
+            echo "::error::Tracked real .env file detected in repository!"
+            exit 1
+          fi
+
+      - name: Install Gitleaks CLI (v8.24.2), Verify Checksum & Scan History
+        run: |
+          GITLEAKS_VERSION="8.24.2"
+          ARCHIVE="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          CHECKSUMS="gitleaks_${GITLEAKS_VERSION}_checksums.txt"
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${ARCHIVE}" -o "${ARCHIVE}"
+          curl -sSfL "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/${CHECKSUMS}" -o "${CHECKSUMS}"
+          grep " ${ARCHIVE}$" "${CHECKSUMS}" | sha256sum --check -
+          tar -xzf "${ARCHIVE}" gitleaks
+          chmod +x gitleaks
+          ./gitleaks detect --source . --config .gitleaks.toml --redact --exit-code 1
+          rm -f gitleaks "${ARCHIVE}" "${CHECKSUMS}"
+
+  backend-ci:
+    name: Backend Typecheck, Lint, Tests, Coverage & Audit
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22.x
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.x'
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+
+      - name: Install backend dependencies cleanly
+        run: npm ci --no-fund
+
+      - name: TypeScript typecheck & ESLint
+        run: |
+          npm run typecheck
+          npm run lint
+
+      - name: Run unit/API regression tests with V8 coverage thresholds
+        run: npm run test:coverage
+
+      - name: Verify TypeScript build
+        run: npm run build
+
+      - name: Full dependency vulnerability gate (runtime + dev)
+        run: npm run audit:all
+
+      - name: Production dependency vulnerability gate
+        run: npm run audit:prod
+
+  frontend-ci:
+    name: Frontend Typecheck, Lint, Components, Contracts, Build & Chromium E2E
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js 22.x
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: '22.x'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies cleanly
+        run: npm ci --no-fund
+
+      - name: TypeScript typecheck & Next ESLint
+        run: |
+          npm run typecheck
+          npm run lint
+
+      - name: Run RTL component tests & coverage
+        run: npm run test:components:coverage
+
+      - name: Run SSR & API adapter contract harnesses
+        run: npm run test:contracts
+
+      - name: Build Next.js production bundle
+        env:
+          NEXT_PUBLIC_API_URL: http://localhost:5000/api
+          INTERNAL_API_URL: http://127.0.0.1:5000/api
+        run: npm run build
+
+      - name: Full dependency vulnerability gate (runtime + dev)
+        run: npm run audit:all
+
+      - name: Production dependency vulnerability gate
+        run: npm run audit:prod
+
+      - name: Install Playwright Chromium browser only
+        run: npx playwright install --with-deps chromium
+
+      - name: Run minimal Chromium Playwright E2E suite
+        run: npm run test:e2e
+
+      - name: Upload Playwright failure traces on error
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: frontend-playwright-failures
+          path: frontend/test-results/
+          retention-days: 3

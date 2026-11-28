@@ -404,9 +404,7 @@ export const adminArchiveApplicationSchema = z.object({
 
 export const adminDeleteApplicationSchema = z.object({
   confirmPermanentDelete: z.literal(true, {
-    errorMap: () => ({
-      message: 'Explicit confirmation (confirmPermanentDelete: true) is required to delete an application',
-    }),
+    error: 'Explicit confirmation (confirmPermanentDelete: true) is required to delete an application',
   }),
 });
 

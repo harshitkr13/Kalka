@@ -1,0 +1,27 @@
+title = "Kalka Co. Media Consultancy Secret Hygiene Policy"
+
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+  [[rules.allowlists]]
+  description = "Allow only the four deterministic synthetic Resend Idempotency-Key test strings inside backend/tests/email.test.ts"
+  condition = "AND"
+  paths = [
+    '''(^|[/\\])backend[/\\]tests[/\\]email\.test\.ts$''',
+  ]
+  regexTarget = "secret"
+  regexes = [
+    '''^(?:lead-visitor-123|lead-429-idempotent|lead-exhaust-503|lead-429-long-wait)$''',
+  ]
+
+[allowlist]
+description = "Exclude local generated build/test caches only; all source, tests, mocks, workflows, configs, and .env.example remain scanned"
+paths = [
+  "(^|[/\\\\])node_modules[/\\\\]",
+  "frontend[/\\\\]\\.next[/\\\\]",
+  "backend[/\\\\]dist[/\\\\]",
+  "(^|[/\\\\])coverage[/\\\\]",
+  "frontend[/\\\\](test-results|playwright-report|blob-report)[/\\\\]",
+]

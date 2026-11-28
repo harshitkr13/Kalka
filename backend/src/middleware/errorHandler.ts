@@ -23,7 +23,7 @@ export function errorHandler(
   }
 
   if (err instanceof ZodError) {
-    const details = err.errors.map((e) => ({
+    const details = err.issues.map((e) => ({
       field: e.path.join('.'),
       message: e.message,
     }));
@@ -48,6 +48,18 @@ export function errorHandler(
   // Handle JSON parsing errors in body
   if (err instanceof SyntaxError && 'status' in err && (err as { status: number }).status === 400) {
     return sendError(res, 400, 'INVALID_JSON', 'Malformed JSON payload');
+  }
+
+  // Handle oversized request bodies rejected by express.json({ limit })
+  if (typeof err === 'object' && err !== null) {
+    const errRecord = err as Record<string, unknown>;
+    if (
+      errRecord.status === 413 ||
+      errRecord.statusCode === 413 ||
+      errRecord.type === 'entity.too.large'
+    ) {
+      return sendError(res, 413, 'PAYLOAD_TOO_LARGE', 'Request payload exceeds allowed size limit');
+    }
   }
 
   // Handle Database connection/network errors cleanly without leaking internals or crashing

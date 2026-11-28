@@ -27,6 +27,7 @@ import {
   seedIndustries,
 } from '../src/utils/seeder';
 import { createAuthenticatedSession } from './helpers/sessionTestHelper';
+import { emailService } from '../src/services/email/email.service';
 
 const ORIGINAL_MONGODB_URI = process.env.MONGODB_URI;
 
@@ -455,6 +456,92 @@ describe('Phase 2B Security & Validation Hardening', () => {
         expect.objectContaining({ $setOnInsert: expect.any(Object) }),
         expect.objectContaining({ upsert: true })
       );
+    });
+  });
+
+  describe('Phase 2H — Security Boundary & Malformed Input Negative Paths', () => {
+    it('rejects oversized JSON request payloads (>1MB) and malformed JSON cleanly without leaking stack traces', async () => {
+      const oversizedMessage = 'A'.repeat(1_150_000);
+      const oversizedRes = await request(app)
+        .post('/api/contact')
+        .set('Origin', 'http://localhost:3000')
+        .send({
+          fullName: 'Test User',
+          email: 'test@enterprise.in',
+          phone: '+919811111111',
+          company: 'Enterprise',
+          message: oversizedMessage,
+          consent: true,
+        });
+      expect(oversizedRes.status).toBe(413);
+      expect(JSON.stringify(oversizedRes.body)).not.toContain('node_modules');
+
+      const malformedRes = await request(app)
+        .post('/api/contact')
+        .set('Origin', 'http://localhost:3000')
+        .set('Content-Type', 'application/json')
+        .send('{"fullName": "broken"');
+      expect(malformedRes.status).toBe(400);
+      expect(malformedRes.body.error.code).toBe('INVALID_JSON');
+    });
+
+    it('rejects invalid Mongo ObjectId parameters with 400 INVALID_IDENTIFIER across admin resources', async () => {
+      const { agent } = await createAuthenticatedSession({ role: 'SUPER_ADMIN' });
+
+      const endpoints = [
+        '/api/admin/offices/not-a-valid-id',
+        '/api/admin/leads/not-a-valid-id',
+        '/api/admin/career-applications/not-a-valid-id',
+        '/api/admin/media/not-a-valid-id',
+      ];
+
+      for (const endpoint of endpoints) {
+        const res = await agent.get(endpoint);
+        expect(res.status).toBe(400);
+        expect(res.body.error.code).toBe('INVALID_IDENTIFIER');
+      }
+    });
+
+    it('strips unknown prototype/NoSQL operator keys from validated JSON bodies before database writes', async () => {
+      vi.spyOn(Lead, 'findOne').mockResolvedValue(null);
+      vi.spyOn(emailService, 'notifyNewLead').mockResolvedValue();
+      const createLeadSpy = vi.spyOn(Lead, 'create').mockResolvedValue({
+        _id: '507f1f77bcf86cd799439099',
+        fullName: 'Ananya Verma',
+        email: 'ananya@enterprise.in',
+        phone: '+919876543210',
+        company: 'Media Group',
+        message: 'Press briefing request for Q3.',
+        consent: true,
+        status: 'NEW',
+      } as any);
+
+      const res = await request(app)
+        .post('/api/contact')
+        .set('Origin', 'http://localhost:3000')
+        .set('Content-Type', 'application/json')
+        .send(
+          JSON.stringify({
+            fullName: 'Ananya Verma',
+            email: 'ananya@enterprise.in',
+            phone: '+919876543210',
+            company: 'Media Group',
+            message: 'Press briefing request for Q3.',
+            consent: true,
+            status: 'WON',
+            isArchived: true,
+            __proto__: { isAdmin: true },
+            $where: '1 == 1',
+          })
+        );
+
+      expect(res.status).toBe(201);
+      expect(createLeadSpy).toHaveBeenCalledTimes(1);
+      const writtenPayload = createLeadSpy.mock.calls[0][0] as Record<string, unknown>;
+      expect(writtenPayload.status).not.toBe('WON');
+      expect(writtenPayload.isArchived).toBeUndefined();
+      expect(writtenPayload.$where).toBeUndefined();
+      expect(({} as Record<string, unknown>).isAdmin).toBeUndefined();
     });
   });
 });

@@ -102,7 +102,7 @@ export function strictPositiveIntQuery(options: {
 
       if (typeof val !== 'string') {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `${options.field} must be a positive integer`,
         });
         return z.NEVER;
@@ -111,7 +111,7 @@ export function strictPositiveIntQuery(options: {
       const trimmed = val.trim();
       if (!POSITIVE_INT_REGEX.test(trimmed)) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `${options.field} must be a positive integer`,
         });
         return z.NEVER;
@@ -120,7 +120,7 @@ export function strictPositiveIntQuery(options: {
       const parsed = Number(trimmed);
       if (!Number.isSafeInteger(parsed) || parsed < min || parsed > options.max) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `${options.field} must be an integer between ${min} and ${options.max}`,
         });
         return z.NEVER;
@@ -144,7 +144,7 @@ export function strictQueryString(field: string, maxLength = MAX_SEARCH_LENGTH) 
 
       if (typeof val !== 'string') {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `${field} must be a string`,
         });
         return z.NEVER;
@@ -157,7 +157,7 @@ export function strictQueryString(field: string, maxLength = MAX_SEARCH_LENGTH) 
 
       if (trimmed.length > maxLength) {
         ctx.addIssue({
-          code: z.ZodIssueCode.custom,
+          code: 'custom',
           message: `${field} must not exceed ${maxLength} characters`,
         });
         return z.NEVER;
