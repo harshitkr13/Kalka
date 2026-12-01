@@ -1,4 +1,4 @@
-import { apiClient, ApiResponse, getApiBaseUrl } from '../api';
+import { apiClient, ApiResponse, getApiBaseUrl, resolveApiUrl } from '../api';
 import {
   backendAvailabilityCoordinator,
   classifyApiFailure,
@@ -121,7 +121,7 @@ export async function submitCareerApplication(
   try {
     const base = getApiBaseUrl();
     const { status, parsed, timedOut, networkError } = await fetchJsonWithBoundedTimeout(
-      `${base}/careers/${encodeURIComponent(slug)}/apply`,
+      resolveApiUrl(base, `/careers/${encodeURIComponent(slug)}/apply`),
       {
         method: 'POST',
         body: formData,
@@ -359,5 +359,5 @@ export async function deleteAdminCareerApplication(
 }
 
 export function getAdminResumeDownloadUrl(id: string): string {
-  return `${getApiBaseUrl()}/admin/career-applications/${encodeURIComponent(id)}/resume`;
+  return resolveApiUrl(getApiBaseUrl(), `/admin/career-applications/${encodeURIComponent(id)}/resume`);
 }

@@ -17,7 +17,7 @@ import { MediaMention } from '@/lib/content/mediaMentions';
 import { AwardData } from '@/lib/content/awards';
 import { TeamMember } from '@/lib/content/team';
 import { CareerRole } from '@/lib/content/careers';
-import { getApiBaseUrl } from '../api';
+import { getApiBaseUrl, resolveApiUrl, ServerApiConfigurationError } from '../api';
 
 const PUBLIC_FETCH_TIMEOUT_MS = 8000;
 const AGGREGATE_COLLECTION_DEADLINE_MS = 8000;
@@ -365,6 +365,10 @@ async function fetchPublicEndpointDirect(
     return { ok: false, reason: 'unavailable' };
   }
 
+  // Resolve and validate server API origin outside the network try/catch so missing/invalid
+  // required production configuration fails loudly instead of silently rendering empty CMS states.
+  const requestUrl = resolveApiUrl(getApiBaseUrl(), endpoint);
+
   const controller = new AbortController();
   const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const onExternalAbort = () => controller.abort();
@@ -376,7 +380,7 @@ async function fetchPublicEndpointDirect(
         ? { next: { revalidate: 30 } }
         : { cache: 'no-store' };
 
-    const res = await fetch(`${getApiBaseUrl()}${endpoint}`, {
+    const res = await fetch(requestUrl, {
       ...fetchOptions,
       headers: { 'Content-Type': 'application/json' },
       signal: controller.signal,
@@ -655,8 +659,11 @@ const fetchAllRawPublicPagesCached = cache(
       }
 
       return { ok: true, data: allRawItems, meta: firstMeta };
-    } catch {
+    } catch (err) {
       aggregateController.abort();
+      if (err instanceof ServerApiConfigurationError) {
+        throw err;
+      }
       return { ok: false, reason: 'unavailable' };
     } finally {
       clearTimeout(deadlineTimer);

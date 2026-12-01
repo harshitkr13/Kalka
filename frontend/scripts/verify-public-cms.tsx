@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { getApiBaseUrl } from '../lib/api';
+import { getApiBaseUrl, resolveApiUrl } from '../lib/api';
 import {
   getPublicServicesState,
   getPublicIndustriesState,
@@ -49,11 +49,31 @@ async function run() {
     delete envMap.NEXT_PUBLIC_API_URL;
     assert.throws(() => getApiBaseUrl(), /Missing server API configuration/);
 
+    envMap.NEXT_PUBLIC_API_URL = '/api';
+    assert.throws(() => getApiBaseUrl(), /Invalid server API configuration/);
+
+    envMap.NEXT_PUBLIC_API_URL = 'http://localhost:5000/api';
+    assert.throws(() => getApiBaseUrl(), /cannot fall back to loopback NEXT_PUBLIC_API_URL/);
+
+    // Verify public CMS fetcher surfaces configuration errors cleanly rather than swallowing into 'unavailable'
+    await assert.rejects(async () => getPublicServicesState(), /Invalid server API configuration/);
+    delete envMap.NEXT_PUBLIC_API_URL;
+
+    envMap.INTERNAL_API_URL = '/api';
+    assert.throws(() => getApiBaseUrl(), /relative URL/);
+
     envMap.INTERNAL_API_URL = 'https://api.example.com/';
     assert.equal(getApiBaseUrl(), 'https://api.example.com/api');
 
     envMap.INTERNAL_API_URL = 'https://api.example.com/api///';
     assert.equal(getApiBaseUrl(), 'https://api.example.com/api');
+
+    envMap.INTERNAL_API_URL = 'https://api.example.com/api/api/';
+    assert.equal(getApiBaseUrl(), 'https://api.example.com/api');
+    assert.equal(
+      resolveApiUrl(getApiBaseUrl(), '/api/services'),
+      'https://api.example.com/api/services'
+    );
 
     envMap.INTERNAL_API_URL = 'http://127.0.0.1:5000/api';
   } finally {

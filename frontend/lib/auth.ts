@@ -13,7 +13,7 @@ export type AuthSessionLookupResult =
   | { status: 'unauthenticated'; reason?: string }
   | { status: 'unavailable'; reason: string };
 
-import { getApiBaseUrl } from './api';
+import { getApiBaseUrl, resolveApiUrl } from './api';
 import {
   backendAvailabilityCoordinator,
   classifyApiFailure,
@@ -25,14 +25,14 @@ import {
 
 export function getGoogleLoginUrl(): string {
   const base = getApiBaseUrl();
-  return `${base}/auth/google`;
+  return resolveApiUrl(base, '/auth/google');
 }
 
 export async function fetchCurrentUserSession(): Promise<AuthSessionLookupResult> {
   const base = getApiBaseUrl();
   const { status, parsed, timedOut, abortedExternally, networkError } =
     await fetchJsonWithBoundedTimeout(
-      `${base}/auth/me`,
+      resolveApiUrl(base, '/auth/me'),
       {
         method: 'GET',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -102,7 +102,7 @@ export async function logoutUser(): Promise<boolean> {
   try {
     const base = getApiBaseUrl();
     const { response } = await fetchWithBoundedTimeout(
-      `${base}/auth/logout`,
+      resolveApiUrl(base, '/auth/logout'),
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

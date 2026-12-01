@@ -1,3 +1,5 @@
+import { getApiBaseUrl, resolveApiUrl } from '../apiBase';
+
 export type BackendAvailabilityStatus =
   | 'unknown'
   | 'checking'
@@ -87,11 +89,7 @@ export const AUTH_ERROR_CODES = new Set<string>([
 ]);
 
 function resolveDefaultBaseUrl(): string {
-  const configured = process.env.NEXT_PUBLIC_API_URL;
-  if (configured && configured.trim().length > 0) {
-    return configured.trim().replace(/\/+$/, '');
-  }
-  return 'http://localhost:5000/api';
+  return getApiBaseUrl();
 }
 
 function isJsonContentType(contentType: string): boolean {
@@ -636,7 +634,7 @@ export function createBackendAvailabilityCoordinator(
     }
 
     const fetchImpl = resolveFetch();
-    const healthUrl = `${resolveBaseUrl().replace(/\/+$/, '')}/health`;
+    const healthUrl = resolveApiUrl(resolveBaseUrl(), '/health');
 
     const controller = new AbortController();
     let timedOut = false;
@@ -851,6 +849,29 @@ export function createBackendAvailabilityCoordinator(
           }
         }
 
+        return {
+          ready: false,
+          status: state.status,
+          error: state.lastError ?? 'Connection check interrupted.',
+        };
+      } catch (err) {
+        if (runSequenceId === sequenceId) {
+          const message =
+            err instanceof Error && err.message
+              ? err.message
+              : 'Unable to reach backend services right now.';
+          emit({
+            status: 'unavailable',
+            lastCheckedAt: Date.now(),
+            elapsedMs: Math.max(0, Date.now() - startedAt),
+            lastError: message,
+          });
+          return {
+            ready: false,
+            status: 'unavailable',
+            error: message,
+          };
+        }
         return {
           ready: false,
           status: state.status,

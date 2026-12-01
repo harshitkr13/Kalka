@@ -1,4 +1,4 @@
-import { ApiResponse, apiClient, getApiBaseUrl } from '../api';
+import { ApiResponse, apiClient, getApiBaseUrl, resolveApiUrl } from '../api';
 
 export type MediaAssetCategory =
   | 'brand'
@@ -164,7 +164,7 @@ export async function uploadMediaAssetFile(input: {
   }
 
   try {
-    const res = await fetch(`${base}/admin/media-assets/upload`, {
+    const res = await fetch(resolveApiUrl(base, '/admin/media-assets/upload'), {
       method: 'POST',
       body: formData,
       credentials: 'include',
@@ -204,7 +204,7 @@ export async function deleteMediaAssetWithConflictCheck(
 }> {
   const base = getApiBaseUrl();
   try {
-    const res = await fetch(`${base}/admin/media-assets/${id}`, {
+    const res = await fetch(resolveApiUrl(base, `/admin/media-assets/${id}`), {
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ confirmDelete: true }),

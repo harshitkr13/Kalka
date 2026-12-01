@@ -1,4 +1,10 @@
 import {
+  getApiBaseUrl,
+  normalizeServerApiBaseUrl,
+  resolveApiUrl,
+  ServerApiConfigurationError,
+} from './apiBase';
+import {
   ApiFailureCategory,
   backendAvailabilityCoordinator,
   classifyApiFailure,
@@ -9,6 +15,13 @@ import {
   fetchJsonWithBoundedTimeout,
   validateReadinessPayload,
 } from './availability/backendAvailability';
+
+export {
+  getApiBaseUrl,
+  normalizeServerApiBaseUrl,
+  resolveApiUrl,
+  ServerApiConfigurationError,
+};
 
 export interface SystemHealth {
   ready?: boolean;
@@ -34,56 +47,6 @@ export interface ApiResponse<T = unknown> {
   isOutcomeUnknown?: boolean;
 }
 
-function normalizeServerApiBaseUrl(rawUrl: string): string {
-  const trimmed = rawUrl.trim();
-  const parsed = new URL(trimmed);
-  if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-    throw new Error('Server API base URL must use http or https protocol');
-  }
-  const cleanPath = parsed.pathname.replace(/\/+$/, '');
-  const resolvedPath = cleanPath === '' ? '/api' : cleanPath;
-  return `${parsed.origin}${resolvedPath}`;
-}
-
-/**
- * Resolves the API base URL:
- * - In production browser environments, uses relative same-origin `/api` to route
- *   all requests through the Vercel reverse proxy, preventing third-party cookie blocking.
- * - In local development browser environments, points directly to http://localhost:5000/api.
- * - In server-side / SSR execution, validates an explicit absolute URL and never falls back to localhost in production.
- */
-export function getApiBaseUrl(): string {
-  if (typeof window !== 'undefined') {
-    const isLocalDev =
-      window.location.hostname === 'localhost' ||
-      window.location.hostname === '127.0.0.1';
-
-    if (isLocalDev && process.env.NEXT_PUBLIC_API_URL?.includes('localhost')) {
-      return process.env.NEXT_PUBLIC_API_URL.replace(/\/+$/, '');
-    }
-
-    // In production browser environments, always use relative '/api'
-    return '/api';
-  }
-
-  const configured =
-    process.env.INTERNAL_API_URL?.trim() ||
-    process.env.NEXT_PUBLIC_API_URL?.trim() ||
-    '';
-
-  if (configured) {
-    return normalizeServerApiBaseUrl(configured);
-  }
-
-  if (process.env.NODE_ENV === 'production') {
-    throw new Error(
-      'Missing server API configuration: INTERNAL_API_URL or NEXT_PUBLIC_API_URL must be configured in production.'
-    );
-  }
-
-  return 'http://localhost:5000/api';
-}
-
 /**
  * Safe fetch wrapper for administrative requests ensuring HttpOnly cookies
  * are transmitted and JSON responses are handled uniformly.
@@ -93,8 +56,7 @@ export async function apiClient<T>(
   options: RequestInit = {}
 ): Promise<ApiResponse<T>> {
   const base = getApiBaseUrl();
-  const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
-  const url = endpoint.startsWith('http') ? endpoint : `${base}${cleanEndpoint}`;
+  const url = resolveApiUrl(base, endpoint);
   const method = (options.method || 'GET').toUpperCase();
   const isMutating = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
   const timeoutMs = isMutating ? DEFAULT_MUTATION_TIMEOUT_MS : DEFAULT_REQUEST_TIMEOUT_MS;
@@ -246,7 +208,7 @@ export async function fetchSystemHealth(): Promise<SystemHealth | null> {
   try {
     const base = getApiBaseUrl();
     const { status, parsed } = await fetchJsonWithBoundedTimeout(
-      `${base}/health`,
+      resolveApiUrl(base, '/health'),
       {
         method: 'GET',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },

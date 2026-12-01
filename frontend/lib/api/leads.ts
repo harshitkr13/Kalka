@@ -5,7 +5,7 @@
  * 1. Public contact & service enquiry submissions
  * 2. Admin lead management, status updates, and note logging
  */
-import { getApiBaseUrl } from '../api';
+import { getApiBaseUrl, resolveApiUrl } from '../api';
 import {
   backendAvailabilityCoordinator,
   classifyApiFailure,
@@ -119,7 +119,7 @@ export async function submitPublicContact(
   try {
     const base = getApiBaseUrl();
     const { status, parsed, timedOut, networkError } = await fetchJsonWithBoundedTimeout(
-      `${base}/contact`,
+      resolveApiUrl(base, '/contact'),
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
@@ -278,7 +278,8 @@ export async function fetchAdminLeads(params?: {
     }
 
     const queryString = searchParams.toString();
-    const targetUrl = queryString ? `${base}/admin/leads?${queryString}` : `${base}/admin/leads`;
+    const endpoint = queryString ? `/admin/leads?${queryString}` : '/admin/leads';
+    const targetUrl = resolveApiUrl(base, endpoint);
 
     const res = await fetch(targetUrl, {
       credentials: 'include',
@@ -315,7 +316,7 @@ export async function fetchAdminLeads(params?: {
 export async function fetchAdminLeadById(id: string): Promise<ApiResponse<LeadItem>> {
   try {
     const base = getApiBaseUrl();
-    const res = await fetch(`${base}/admin/leads/${id}`, {
+    const res = await fetch(resolveApiUrl(base, `/admin/leads/${id}`), {
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
     });
@@ -356,7 +357,7 @@ export async function updateAdminLead(
 ): Promise<ApiResponse<LeadItem>> {
   try {
     const base = getApiBaseUrl();
-    const res = await fetch(`${base}/admin/leads/${id}`, {
+    const res = await fetch(resolveApiUrl(base, `/admin/leads/${id}`), {
       method: 'PATCH',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -406,7 +407,7 @@ export async function updateAdminLeadAssignment(
 export async function fetchLeadAssignees(): Promise<ApiResponse<LeadAssigneeOption[]>> {
   try {
     const base = getApiBaseUrl();
-    const res = await fetch(`${base}/admin/leads/assignees`, {
+    const res = await fetch(resolveApiUrl(base, '/admin/leads/assignees'), {
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
     });
@@ -440,7 +441,7 @@ export async function archiveAdminLead(
 ): Promise<ApiResponse<LeadItem>> {
   try {
     const base = getApiBaseUrl();
-    const res = await fetch(`${base}/admin/leads/${id}/archive`, {
+    const res = await fetch(resolveApiUrl(base, `/admin/leads/${id}/archive`), {
       method: 'PATCH',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -489,7 +490,7 @@ export async function addAdminLeadNote(
 ): Promise<ApiResponse<LeadItem>> {
   try {
     const base = getApiBaseUrl();
-    const res = await fetch(`${base}/admin/leads/${id}/notes`, {
+    const res = await fetch(resolveApiUrl(base, `/admin/leads/${id}/notes`), {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },
@@ -525,7 +526,7 @@ export async function addAdminLeadNote(
 export async function deleteAdminLead(id: string): Promise<ApiResponse<{ id: string }>> {
   try {
     const base = getApiBaseUrl();
-    const res = await fetch(`${base}/admin/leads/${id}`, {
+    const res = await fetch(resolveApiUrl(base, `/admin/leads/${id}`), {
       method: 'DELETE',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },

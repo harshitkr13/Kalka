@@ -24,6 +24,7 @@ export default defineConfig({
       reporter: ['text', 'json-summary'],
       reportsDirectory: './coverage',
       include: [
+        'lib/apiBase.ts',
         'lib/availability/backendAvailability.ts',
         'contexts/BackendAvailabilityContext.tsx',
         'components/ui/BackendConnectionBanner.tsx',

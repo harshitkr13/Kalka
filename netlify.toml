@@ -1,0 +1,30 @@
+# Netlify Free Hosting & Secure Same-Origin API Proxy Configuration (Phase 4)
+#
+# Monorepo Layout:
+# - Repository root houses independent `frontend/` and `backend/` packages (no root package.json).
+# - Setting `base = "frontend"` directs Netlify to install dependencies strictly from `frontend/package-lock.json`,
+#   run `npm run build`, and resolve `publish = ".next"` relative to `frontend/`.
+# - Netlify automatically provisions its OpenNext-based Next.js runtime adapter for Next.js 15 App Router
+#   without adding obsolete plugins or forcing static export.
+# - Do NOT add a catch-all SPA fallback redirect rule, which would break Next.js App Router SSR/ISR routing.
+
+[build]
+  base = "frontend"
+  command = "npm run build"
+  publish = ".next"
+  # Skip non-production builds (Deploy Previews / Branch Deploys) because [[redirects]] apply globally;
+  # keeps untrusted preview URLs from proxying live `/api/*` traffic without an isolated staging backend.
+  ignore = 'test "$CONTEXT" != "production"'
+
+[build.environment]
+  NODE_VERSION = "22"
+
+# Same-origin API reverse proxy to the existing Render Express backend.
+# - Keeps browser traffic same-origin under `/api/*` to preserve HttpOnly session cookies, CORS, and CSRF guarantees.
+# - Targets a fixed, explicit HTTPS upstream origin (zero user-controlled or query-interpolated hosts).
+# - `frontend/app/` defines zero `/api/*` Route Handlers, so `force = true` cannot shadow Next.js API routes.
+[[redirects]]
+  from = "/api/*"
+  to = "https://kalka-backend.onrender.com/api/:splat"
+  status = 200
+  force = true
