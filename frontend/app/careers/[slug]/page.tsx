@@ -6,6 +6,7 @@ import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { Badge } from '@/components/ui/Badge';
+import { CmsUnavailableState } from '@/components/ui/CmsUnavailableState';
 import { getPublicCareerBySlugState } from '@/lib/api/publicContent';
 import { companyConfig } from '@/lib/config/company';
 import {
@@ -14,7 +15,6 @@ import {
   CheckCircle2,
   ChevronRight,
   ArrowLeft,
-  AlertTriangle,
 } from 'lucide-react';
 import { ApplicationForm } from './ApplicationForm';
 import { JobPostingJsonLd } from '@/components/seo/JsonLd';
@@ -73,29 +73,12 @@ export default async function CareerDetailPage({ params }: Props) {
       <div className="min-h-screen bg-slate-50 text-navy-deep flex flex-col justify-between">
         <Navbar />
         <main id="main-content" className="flex-1 flex items-center justify-center py-20 px-4">
-          <div className="max-w-lg w-full bg-white p-8 rounded-xl border border-slate-200 shadow-sm text-center space-y-5">
-            <div className="w-12 h-12 rounded-full bg-amber-50 border border-amber-200 flex items-center justify-center text-amber-600 mx-auto">
-              <AlertTriangle className="w-6 h-6" />
-            </div>
-            <h1 className="font-serif text-2xl font-bold text-navy">
-              Recruitment Portal Temporarily Unavailable
-            </h1>
-            <p className="text-sm text-slate-600 leading-relaxed">
-              We are unable to retrieve live opening details right now. Please refresh in a moment or reach our talent desk at{' '}
-              <a href={companyConfig.emailHref} className="font-semibold text-navy underline">
-                {companyConfig.email}
-              </a>.
-            </p>
-            <div>
-              <Link
-                href="/careers"
-                className="inline-flex items-center gap-2 text-xs font-semibold uppercase tracking-wider text-navy hover:text-gold-ink"
-              >
-                <ArrowLeft className="w-4 h-4" />
-                Return to Careers
-              </Link>
-            </div>
-          </div>
+          <CmsUnavailableState
+            title="Recruitment Portal Temporarily Unavailable"
+            description="We are unable to retrieve live opening details right now. Please wait while we reconnect or refresh shortly."
+            backHref="/careers"
+            backLabel="Return to Careers"
+          />
         </main>
         <Footer />
       </div>

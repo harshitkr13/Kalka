@@ -5,6 +5,9 @@ const PORT = Number(process.env.E2E_API_PORT || 5000);
 function createInitialState() {
   return {
     simulateNewsUnavailable: false,
+    coldStartRemainingHits: 0,
+    coldStartMode: '503',
+    contactSubmissionsCount: 0,
     authUser: null,
     settings: {
       siteName: 'Kalka Co. Media Consultancy',
@@ -283,13 +286,43 @@ const server = http.createServer(async (req, res) => {
     if (typeof body.simulateNewsUnavailable === 'boolean') {
       state.simulateNewsUnavailable = body.simulateNewsUnavailable;
     }
+    if (typeof body.coldStartRemainingHits === 'number') {
+      state.coldStartRemainingHits = Math.max(0, body.coldStartRemainingHits);
+    }
+    if (body.coldStartMode === 'html' || body.coldStartMode === '503') {
+      state.coldStartMode = body.coldStartMode;
+    }
     return sendJson(req, res, 200, { success: true, data: state.authUser });
   }
 
+  function consumeColdStartIfActive() {
+    if (state.coldStartRemainingHits > 0) {
+      state.coldStartRemainingHits -= 1;
+      if (state.coldStartMode === 'html') {
+        res.writeHead(200, {
+          'Content-Type': 'text/html; charset=utf-8',
+          'Cache-Control': 'no-store',
+        });
+        res.end('<!DOCTYPE html><html><body>Render Service Starting...</body></html>');
+        return true;
+      }
+      sendJson(req, res, 503, {
+        success: false,
+        data: { ready: false, readiness: 'unavailable', status: 'unavailable' },
+        error: { code: 'DATABASE_UNAVAILABLE', message: 'Backend is starting up' },
+      });
+      return true;
+    }
+    return false;
+  }
+
   if (pathname === '/api/health') {
+    if (consumeColdStartIfActive()) return;
     return sendJson(req, res, 200, {
       success: true,
       data: {
+        ready: true,
+        readiness: 'ready',
         status: 'healthy',
         timestamp: new Date().toISOString(),
         uptime: 1200,
@@ -334,6 +367,7 @@ const server = http.createServer(async (req, res) => {
     });
   }
   if (pathname === '/api/news' && req.method === 'GET') {
+    if (consumeColdStartIfActive()) return;
     if (state.simulateNewsUnavailable) {
       return sendJson(req, res, 503, {
         success: false,
@@ -385,7 +419,9 @@ const server = http.createServer(async (req, res) => {
   }
 
   if ((pathname === '/api/contact' || pathname === '/api/leads') && req.method === 'POST') {
+    if (consumeColdStartIfActive()) return;
     const body = await readJsonBody(req);
+    state.contactSubmissionsCount += 1;
     const created = {
       _id: `lead-${Date.now()}`,
       fullName: body.fullName,
@@ -419,6 +455,7 @@ const server = http.createServer(async (req, res) => {
 
   // Auth /Me & Admin API
   if (pathname === '/api/auth/me' && req.method === 'GET') {
+    if (consumeColdStartIfActive()) return;
     if (!state.authUser) {
       return sendJson(req, res, 401, {
         success: false,

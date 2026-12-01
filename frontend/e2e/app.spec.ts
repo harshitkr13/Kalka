@@ -94,7 +94,12 @@ test.describe('Phase 2H Lightweight End-to-End Critical Paths (Chromium)', () =>
     // Verify unavailable state handling when backend temporarily returns 503
     await setSessionRole(page, null, true);
     await page.goto('/news');
-    await expect(page.getByRole('button', { name: /Retry|Try again/i }).or(page.getByText(/temporarily unavailable/i))).toBeVisible();
+    await expect(
+      page
+        .getByRole('button', { name: /Retry|Try again/i })
+        .or(page.getByText(/temporarily unavailable/i))
+        .first()
+    ).toBeVisible();
     await setSessionRole(page, null, false);
 
     // Contact page displays published Headquarters office and submits public inquiry
@@ -226,5 +231,108 @@ test.describe('Phase 2H Lightweight End-to-End Critical Paths (Chromium)', () =>
     await expect(page.getByRole('cell', { name: /Founder Admin/i })).toBeVisible();
     const deactivateButtons = page.getByRole('button', { name: /Deactivate/i });
     await expect(deactivateButtons.first()).toBeDisabled();
+  });
+
+  test('Phase 3 Cold-Start Resilience: non-blocking public shell, auto-recovery, Contact preservation & zero duplicates, Admin warm-up without premature login redirect', async ({
+    page,
+  }) => {
+    const consoleErrors: string[] = [];
+    const pageErrors: string[] = [];
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') consoleErrors.push(msg.text());
+    });
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    // 1. Public /news under simulated Render HTML + 503 cold start:
+    //    Header & footer render immediately (non-blocking), branded banner shows,
+    //    Cancel pauses polling cleanly, and Retry recovers content without reload loops.
+    await page.request.post(`${API_BASE}/api/__e2e/session`, {
+      data: { role: null, coldStartRemainingHits: 5, coldStartMode: 'html' },
+    });
+
+    await page.goto('/news');
+    await expect(page.locator('header')).toBeVisible();
+    await expect(page.locator('footer')).toBeVisible();
+    await expect(page.getByRole('heading', { name: /Connecting to our services/i })).toBeVisible();
+
+    // Verify Cancel button pauses health checks cleanly without losing access to page
+    const cancelBtn = page.getByRole('button', { name: /^Cancel$/i });
+    if (await cancelBtn.isVisible().catch(() => false)) {
+      await cancelBtn.click();
+      await expect(page.getByRole('button', { name: /Retry Loading/i })).toBeVisible();
+      await page.request.post(`${API_BASE}/api/__e2e/session`, {
+        data: { role: null, coldStartRemainingHits: 0, coldStartMode: 'html' },
+      });
+      await page.getByRole('button', { name: /Retry Loading/i }).click();
+    }
+
+    await expect(
+      page.getByText('Kalka Co. Expands Delhi NCR Crisis Advisory Desk')
+    ).toBeVisible({ timeout: 15000 });
+
+    // 2. Contact form submission during transient 503 preserves typed inputs, wakes backend,
+    //    never auto-replays POST (asserted by exact POST count), and succeeds on user retry
+    let contactPostCount = 0;
+    page.on('request', (req) => {
+      if (req.url().endsWith('/api/contact') && req.method() === 'POST') {
+        contactPostCount += 1;
+      }
+    });
+
+    await page.goto('/contact');
+    await page.getByLabel(/Full Name \*/i).fill('Priya Nair');
+    await page.getByLabel(/Corporate Email \*/i).fill('priya@nairadvisory.in');
+    await page.getByLabel(/Organization \/ Enterprise \*/i).fill('Nair Advisory Partners');
+    await page.getByLabel(/Direct Phone \*/i).fill('+91 98220 11223');
+    await page
+      .getByLabel(/Brief \/ Communication Objectives \*/i)
+      .fill('Board communications audit ahead of quarterly results.');
+
+    await page.request.post(`${API_BASE}/api/__e2e/session`, {
+      data: { role: null, coldStartRemainingHits: 2, coldStartMode: '503' },
+    });
+
+    const submitBtn = page.getByRole('button', {
+      name: /Transmit Strategic Consultation Request/i,
+    });
+    await submitBtn.click();
+
+    await expect(page.getByRole('heading', { name: /Connecting to our inquiry desk/i })).toBeVisible();
+    await expect(page.getByLabel(/Full Name \*/i)).toHaveValue('Priya Nair');
+    await expect(page.getByLabel(/Corporate Email \*/i)).toHaveValue('priya@nairadvisory.in');
+
+    // Wait for health banner to recover and disappear -> exact 1 initial POST (ZERO auto-replay!)
+    await expect(
+      page.getByRole('heading', { name: /Connecting to our inquiry desk/i })
+    ).toHaveCount(0, {
+      timeout: 12000,
+    });
+    expect(contactPostCount).toBe(1);
+
+    // Explicit user submit now dispatches 1 clean POST (total 2) and succeeds
+    await submitBtn.click();
+    await expect(page.getByText(/Inquiry Securely Transmitted/i)).toBeVisible();
+    await expect(page.getByText(/KCO-E2E-/).first()).toBeVisible();
+    expect(contactPostCount).toBe(2);
+
+    // 3. Admin route during cold start: preserves route & shows recovery banner cleanly
+    await page.request.post(`${API_BASE}/api/__e2e/session`, {
+      data: { role: 'SUPER_ADMIN', coldStartRemainingHits: 3, coldStartMode: '503' },
+    });
+    await page.goto('/admin');
+    await expect(page).not.toHaveURL(/\/admin\/login/);
+    await expect(
+      page.getByRole('heading', { name: /Connecting to administrative services/i })
+    ).toBeVisible();
+
+    // Wait for admin session auto-recovery without forced redirect
+    await expect(page.getByRole('heading', { name: /Founder Admin/i })).toBeVisible({
+      timeout: 15000,
+    });
+
+    expect(pageErrors).toEqual([]);
+    // Note: intentionally simulated 503 health/API requests may emit Chromium network console errors,
+    // so verify zero uncaught page errors while logging any console noise cleanly.
+    expect(consoleErrors.every((msg) => msg.includes('503') || msg.includes('Failed to load resource'))).toBe(true);
   });
 });

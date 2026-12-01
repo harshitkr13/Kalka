@@ -6,6 +6,7 @@ import { GoogleAnalytics } from '@/components/analytics/GoogleAnalytics';
 import { OrganizationJsonLd } from '@/components/seo/JsonLd';
 import { FloatingWhatsAppButton } from '@/components/ui/FloatingWhatsAppButton';
 import { SiteSettingsProvider } from '@/contexts/SiteSettingsContext';
+import { BackendAvailabilityProvider } from '@/contexts/BackendAvailabilityContext';
 import { getPublicSettingsForLayout } from '@/lib/api/publicContent';
 
 const inter = Inter({
@@ -105,10 +106,12 @@ export default async function RootLayout({
           Skip to main content
         </a>
         <SiteSettingsProvider settings={resolvedSettings}>
-          <ToastProvider>
-            {children}
-            <FloatingWhatsAppButton />
-          </ToastProvider>
+          <BackendAvailabilityProvider>
+            <ToastProvider>
+              {children}
+              <FloatingWhatsAppButton />
+            </ToastProvider>
+          </BackendAvailabilityProvider>
         </SiteSettingsProvider>
         <GoogleAnalytics />
       </body>

@@ -1,4 +1,11 @@
 import { apiClient, ApiResponse, getApiBaseUrl } from '../api';
+import {
+  backendAvailabilityCoordinator,
+  classifyApiFailure,
+  DEFAULT_MAX_API_JSON_BYTES,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  fetchJsonWithBoundedTimeout,
+} from '../availability/backendAvailability';
 
 export type CareerApplicationStatus =
   | 'RECEIVED'
@@ -113,34 +120,76 @@ export async function submitCareerApplication(
 ): Promise<ApiResponse<PublicApplicationSubmitResult>> {
   try {
     const base = getApiBaseUrl();
-    const res = await fetch(`${base}/careers/${encodeURIComponent(slug)}/apply`, {
-      method: 'POST',
-      body: formData,
-    });
+    const { status, parsed, timedOut, networkError } = await fetchJsonWithBoundedTimeout(
+      `${base}/careers/${encodeURIComponent(slug)}/apply`,
+      {
+        method: 'POST',
+        body: formData,
+      },
+      DEFAULT_MUTATION_TIMEOUT_MS,
+      DEFAULT_MAX_API_JSON_BYTES
+    );
 
-    const body = await res.json().catch(() => null);
+    if (timedOut || networkError || status === undefined || !parsed) {
+      const msg =
+        'Your application request timed out or lost connection before confirmation was received. Your inputs remain intact below without automatic resubmission.';
+      if (typeof window !== 'undefined') {
+        backendAvailabilityCoordinator.markUnavailable(msg);
+      }
+      return {
+        success: false,
+        error: msg,
+        errorCode: timedOut ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR',
+        isAvailabilityError: true,
+        isOutcomeUnknown: true,
+      };
+    }
 
-    if (!res.ok) {
+    if (parsed.isHtmlOrNonJson || !parsed.isJson) {
+      const msg =
+        'Recruitment services are starting up or temporarily unavailable. Please wait a moment and try again.';
+      if (typeof window !== 'undefined') {
+        backendAvailabilityCoordinator.markUnavailable(msg);
+      }
+      return {
+        success: false,
+        statusCode: status,
+        error: msg,
+        errorCode: 'NON_JSON_RESPONSE',
+        isAvailabilityError: true,
+        isOutcomeUnknown: status === 502 || status === 504 || status === 200,
+      };
+    }
+
+    const body = parsed.body as Record<string, any> | null;
+
+    if (status < 200 || status >= 300) {
       const code = body?.error?.code as string | undefined;
       const serverMsg = body?.error?.message as string | undefined;
 
-      if (res.status === 429 || code === 'RATE_LIMIT_EXCEEDED') {
+      if (status === 429 || code === 'RATE_LIMIT_EXCEEDED') {
         return {
           success: false,
+          statusCode: status,
+          errorCode: 'RATE_LIMIT_EXCEEDED',
           error:
             serverMsg ||
             'Too many application submissions were sent recently. Please wait a few minutes and try again.',
         };
       }
-      if (res.status === 413 || code === 'RESUME_TOO_LARGE') {
+      if (status === 413 || code === 'RESUME_TOO_LARGE') {
         return {
           success: false,
+          statusCode: status,
+          errorCode: 'RESUME_TOO_LARGE',
           error: serverMsg || 'Resume PDF exceeds the maximum allowed size of 5 MB.',
         };
       }
       if (code === 'CAREER_CLOSED') {
         return {
           success: false,
+          statusCode: status,
+          errorCode: 'CAREER_CLOSED',
           error:
             serverMsg ||
             'This position is now closed and is no longer accepting applications.',
@@ -149,21 +198,51 @@ export async function submitCareerApplication(
       if (code === 'DUPLICATE_APPLICATION') {
         return {
           success: false,
+          statusCode: status,
+          errorCode: 'DUPLICATE_APPLICATION',
           error:
             serverMsg ||
             'An application using this email address has already been submitted for this opening.',
         };
       }
-      if (res.status === 503 || code === 'RESUME_STORAGE_UNAVAILABLE') {
+
+      const category = classifyApiFailure({
+        status,
+        contentType: parsed.contentType,
+        errorCode: code,
+      });
+
+      if (category === 'provider_disabled' || code === 'RESUME_STORAGE_UNAVAILABLE') {
         return {
           success: false,
+          statusCode: status,
+          errorCode: code || 'RESUME_STORAGE_UNAVAILABLE',
+          isProviderDisabled: true,
+          isAvailabilityError: false,
           error:
             serverMsg ||
-            'Career applications are temporarily unavailable while secure document storage is offline.',
+            'Career applications are temporarily unavailable while secure document storage is disabled.',
         };
       }
 
-      let message = serverMsg || `Application could not be submitted (status ${res.status}).`;
+      if (category === 'availability') {
+        const msg =
+          serverMsg ||
+          'Recruitment portal services are starting or temporarily unavailable. Please wait a moment and try again.';
+        if (typeof window !== 'undefined') {
+          backendAvailabilityCoordinator.markUnavailable(msg);
+        }
+        return {
+          success: false,
+          statusCode: status,
+          errorCode: code || 'BACKEND_UNAVAILABLE',
+          isAvailabilityError: true,
+          isOutcomeUnknown: status === 502 || status === 504,
+          error: msg,
+        };
+      }
+
+      let message = serverMsg || `Application could not be submitted (status ${status}).`;
       if (Array.isArray(body?.error?.details) && body.error.details.length > 0) {
         const firstDetail = body.error.details[0];
         if (firstDetail?.message) {
@@ -171,10 +250,13 @@ export async function submitCareerApplication(
         }
       }
 
-      return { success: false, error: message };
+      return { success: false, statusCode: status, errorCode: code, error: message };
     }
 
     if (body?.success && body?.data) {
+      if (typeof window !== 'undefined') {
+        backendAvailabilityCoordinator.markReady();
+      }
       return { success: true, data: body.data as PublicApplicationSubmitResult };
     }
 
@@ -186,6 +268,8 @@ export async function submitCareerApplication(
     return {
       success: false,
       error: 'Unable to reach the recruitment portal right now. Please try again shortly.',
+      isAvailabilityError: true,
+      isOutcomeUnknown: true,
     };
   }
 }

@@ -24,6 +24,10 @@ export default defineConfig({
       reporter: ['text', 'json-summary'],
       reportsDirectory: './coverage',
       include: [
+        'lib/availability/backendAvailability.ts',
+        'contexts/BackendAvailabilityContext.tsx',
+        'components/ui/BackendConnectionBanner.tsx',
+        'components/ui/CmsUnavailableState.tsx',
         'components/admin/media/MediaUploadModal.tsx',
         'components/admin/media/MediaSelectorField.tsx',
         'components/admin/cms/PublishControls.tsx',

@@ -1,15 +1,21 @@
 'use client';
 
-import React, { Suspense } from 'react';
+import React, { Suspense, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useSearchParams } from 'next/navigation';
 import { getGoogleLoginUrl } from '@/lib/auth';
 import { useAdminAuth } from '@/contexts/AdminAuthContext';
+import { useBackendAvailability } from '@/contexts/BackendAvailabilityContext';
+import { BackendConnectionBanner } from '@/components/ui/BackendConnectionBanner';
 
 function LoginContent() {
   const searchParams = useSearchParams();
   const errorParam = searchParams.get('error');
   const { user } = useAdminAuth();
+  const { status: availabilityStatus, ensureReady } = useBackendAvailability();
+  const [isInitiatingOAuth, setIsInitiatingOAuth] = useState(false);
+  const [gatewayNotice, setGatewayNotice] = useState<string | null>(null);
+  const oauthNavigationTriggeredRef = useRef(false);
 
   const errorMessages: Record<string, string> = {
     unauthorized: 'Access Denied: Your Google account is not on the approved administrator roster.',
@@ -22,6 +28,32 @@ function LoginContent() {
   };
 
   const errorMessage = errorParam ? errorMessages[errorParam] || 'An unexpected authentication error occurred.' : null;
+
+  const handleGoogleSignIn = async () => {
+    if (isInitiatingOAuth || oauthNavigationTriggeredRef.current) return;
+
+    setGatewayNotice(null);
+    setIsInitiatingOAuth(true);
+
+    try {
+      const readiness = await ensureReady();
+      if (!readiness.ready) {
+        setGatewayNotice(
+          readiness.error ||
+            'Authentication gateway is still starting up (~1 minute). Select Retry above or try again shortly.'
+        );
+        return;
+      }
+
+      if (oauthNavigationTriggeredRef.current) return;
+      oauthNavigationTriggeredRef.current = true;
+      window.location.assign(getGoogleLoginUrl());
+    } finally {
+      if (!oauthNavigationTriggeredRef.current) {
+        setIsInitiatingOAuth(false);
+      }
+    }
+  };
 
   return (
     <div className="w-full max-w-md p-8 sm:p-10 bg-slate-900/80 border border-slate-800 rounded-xl shadow-2xl backdrop-blur-md">
@@ -37,6 +69,22 @@ function LoginContent() {
           Restricted access for authorized leadership and editorial personnel.
         </p>
       </div>
+
+      {/* Availability Banner when server is starting or unreachable */}
+      <BackendConnectionBanner
+        variant="admin"
+        hideWhenHealthy
+        title="Connecting to authentication services"
+        className="mb-6"
+      />
+
+      {/* Gateway Readiness Notice */}
+      {gatewayNotice && availabilityStatus !== 'checking' && (
+        <div className="mb-6 p-4 rounded-lg bg-amber-500/10 border border-amber-500/30 text-amber-200 text-xs sm:text-sm leading-relaxed">
+          <p className="font-semibold mb-1">Gateway Starting</p>
+          <p>{gatewayNotice}</p>
+        </div>
+      )}
 
       {/* Error Banner */}
       {errorMessage && (
@@ -64,9 +112,11 @@ function LoginContent() {
 
       {/* Sign in with Google Button */}
       <div className="space-y-4">
-        <a
-          href={getGoogleLoginUrl()}
-          className="flex items-center justify-center gap-3 w-full py-3 px-4 bg-slate-800 hover:bg-slate-700 text-slate-100 font-medium text-sm rounded-lg border border-slate-700 hover:border-slate-600 transition-all shadow-sm group"
+        <button
+          type="button"
+          onClick={() => void handleGoogleSignIn()}
+          disabled={isInitiatingOAuth}
+          className="flex items-center justify-center gap-3 w-full py-3 min-h-[44px] px-4 bg-slate-800 hover:bg-slate-700 disabled:opacity-60 disabled:cursor-not-allowed text-slate-100 font-medium text-sm rounded-lg border border-slate-700 hover:border-slate-600 transition-all shadow-sm group"
         >
           <svg className="w-5 h-5 transition-transform group-hover:scale-105" viewBox="0 0 24 24">
             <path
@@ -86,8 +136,10 @@ function LoginContent() {
               d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z"
             />
           </svg>
-          <span>Authenticate with Google</span>
-        </a>
+          <span>
+            {isInitiatingOAuth ? 'Preparing Google Authentication...' : 'Authenticate with Google'}
+          </span>
+        </button>
       </div>
 
       {/* Footer Security Notice & Return Link */}

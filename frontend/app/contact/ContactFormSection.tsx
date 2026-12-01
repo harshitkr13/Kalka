@@ -1,11 +1,13 @@
 'use client';
 
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import Image from 'next/image';
 import { useSearchParams } from 'next/navigation';
 import { Button } from '@/components/ui/Button';
 import { Input } from '@/components/ui/Input';
 import { Textarea } from '@/components/ui/Textarea';
+import { BackendConnectionBanner } from '@/components/ui/BackendConnectionBanner';
+import { useBackendAvailability } from '@/contexts/BackendAvailabilityContext';
 import { 
   PhoneCall, 
   Mail, 
@@ -72,11 +74,23 @@ export const ContactFormSection: React.FC<ContactFormSectionProps> = ({
     message: '',
   });
 
+  const availability = useBackendAvailability();
+  const submissionInFlightRef = useRef(false);
+  const isMountedRef = useRef(true);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+    };
+  }, []);
+
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [hasTrackedStart, setHasTrackedStart] = useState(false);
   const [submissionResult, setSubmissionResult] = useState<PublicContactResponse | null>(null);
   const [submissionError, setSubmissionError] = useState<string | null>(null);
+  const [submissionOutcomeUnknown, setSubmissionOutcomeUnknown] = useState(false);
 
   const contactEmail = resolvedSettings?.contactEmail || companyConfig.email;
   const contactEmailHref = `mailto:${contactEmail}`;
@@ -142,10 +156,37 @@ export const ContactFormSection: React.FC<ContactFormSectionProps> = ({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSubmitting || submissionInFlightRef.current) {
+      return;
+    }
+
+    submissionInFlightRef.current = true;
     setIsSubmitting(true);
     setSubmissionError(null);
+    setSubmissionOutcomeUnknown(false);
 
     try {
+      // If we already observed backend unavailability or an active warm-up check,
+      // wait on the single-flight readiness check before dispatching POST /contact.
+      if (availability.status === 'unavailable' || availability.status === 'checking') {
+        const readiness = await availability.ensureReady();
+        if (!isMountedRef.current) {
+          return;
+        }
+        if (!readiness.ready) {
+          trackContactFormSubmit(false);
+          setSubmissionError(
+            readiness.error ||
+              'Our server is still starting (~1 minute). Your inquiry details remain preserved below—please select Submit again once connected or reach our desk directly.'
+          );
+          return;
+        }
+      }
+
+      if (!isMountedRef.current) {
+        return;
+      }
+
       const res = await submitPublicContact({
         fullName: formData.fullName.trim(),
         email: formData.email.trim(),
@@ -170,16 +211,22 @@ export const ContactFormSection: React.FC<ContactFormSectionProps> = ({
         setIsSubmitted(true);
       } else {
         trackContactFormSubmit(false);
+        setSubmissionOutcomeUnknown(Boolean(res.isOutcomeUnknown));
         setSubmissionError(
           res.message || res.error || 'We encountered an error processing your brief. Please verify your details.'
         );
+        if (res.isAvailabilityError && !res.isOutcomeUnknown) {
+          void availability.ensureReady();
+        }
       }
     } catch {
       trackContactFormSubmit(false);
+      setSubmissionOutcomeUnknown(true);
       setSubmissionError(
-        `Unable to connect to the communications server. Please try again or reach out to ${companyConfig.email} directly.`
+        `Unable to confirm transmission with the communications server. Your inputs remain preserved below without automatic resending.`
       );
     } finally {
+      submissionInFlightRef.current = false;
       setIsSubmitting(false);
     }
   };
@@ -188,6 +235,7 @@ export const ContactFormSection: React.FC<ContactFormSectionProps> = ({
     setIsSubmitted(false);
     setSubmissionResult(null);
     setSubmissionError(null);
+    setSubmissionOutcomeUnknown(false);
     setFormData({
       fullName: '',
       email: '',
@@ -394,12 +442,35 @@ export const ContactFormSection: React.FC<ContactFormSectionProps> = ({
               </div>
             ) : (
               <form onSubmit={handleSubmit} className="space-y-6">
+                <BackendConnectionBanner
+                  variant="public"
+                  hideWhenHealthy
+                  title="Connecting to our inquiry desk"
+                  description="Our server is starting or temporarily unavailable. Your entered details below remain preserved—you can submit again safely once connected."
+                />
+
                 {/* Error Banner */}
                 {submissionError && (
-                  <div className="p-4 rounded-lg bg-red-50 border border-red-200 text-red-800 text-xs flex items-start gap-3">
-                    <AlertTriangle className="w-5 h-5 text-red-600 shrink-0 mt-0.5" aria-hidden="true" />
+                  <div
+                    role="alert"
+                    className={`p-4 rounded-lg border text-xs flex items-start gap-3 ${
+                      submissionOutcomeUnknown
+                        ? 'bg-amber-50 border-amber-200 text-amber-900'
+                        : 'bg-red-50 border-red-200 text-red-800'
+                    }`}
+                  >
+                    <AlertTriangle
+                      className={`w-5 h-5 shrink-0 mt-0.5 ${
+                        submissionOutcomeUnknown ? 'text-amber-600' : 'text-red-600'
+                      }`}
+                      aria-hidden="true"
+                    />
                     <div className="space-y-1">
-                      <strong className="block font-semibold">Submission Notice</strong>
+                      <strong className="block font-semibold">
+                        {submissionOutcomeUnknown
+                          ? 'Delivery Status Unconfirmed — Form Details Preserved'
+                          : 'Submission Notice'}
+                      </strong>
                       <p>{submissionError}</p>
                       <p className="text-slate-600 mt-1">
                         For urgent matters, reach our direct desk at{' '}

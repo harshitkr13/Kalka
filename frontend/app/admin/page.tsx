@@ -35,10 +35,11 @@ function formatPairValue(pair?: DashboardCountPair, primaryKey: 'published' | 'a
 }
 
 export default function AdminDashboardPage() {
-  const { user, systemHealth } = useAdminAuth();
+  const { user, systemHealth, refreshHealth } = useAdminAuth();
   const [overview, setOverview] = useState<DashboardOverviewData | null>(null);
   const [overviewLoading, setOverviewLoading] = useState(true);
   const [overviewError, setOverviewError] = useState<string | null>(null);
+  const [reloadNonce, setReloadNonce] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -64,7 +65,7 @@ export default function AdminDashboardPage() {
     return () => {
       active = false;
     };
-  }, [user]);
+  }, [user, reloadNonce, systemHealth?.status]);
 
   if (!user) {
     return null;
@@ -326,9 +327,21 @@ export default function AdminDashboardPage() {
         </div>
 
         {overviewError && (
-          <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex items-center gap-2 mb-4">
-            <AlertCircle className="w-4 h-4 shrink-0" />
-            <span>{overviewError}</span>
+          <div className="p-4 rounded-xl bg-rose-500/10 border border-rose-500/20 text-rose-300 text-xs flex flex-wrap items-center justify-between gap-3 mb-4">
+            <div className="flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              <span>{overviewError}</span>
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                void refreshHealth();
+                setReloadNonce((n) => n + 1);
+              }}
+              className="inline-flex items-center px-3 py-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-xs font-medium text-slate-100 transition-colors"
+            >
+              Retry Telemetry
+            </button>
           </div>
         )}
 

@@ -1,6 +1,6 @@
 # Testing, Dependency Security & CI Verification Guide
 
-This document describes the lightweight testing, dependency security, and Continuous Integration workflow established in **Phase 2H** for **Kalka Co. Media Consultancy**.
+This document describes the lightweight testing, dependency security, cold-start availability verification, and Continuous Integration workflow established in **Phase 2H** and extended in **Phase 3** for **Kalka Co. Media Consultancy**.
 
 ## 1. Environment Baseline
 
@@ -33,7 +33,7 @@ This document describes the lightweight testing, dependency security, and Contin
 - Component tests (Vitest + React Testing Library + jsdom): `npm run test:components`
 - Targeted component coverage report (V8 provider): `npm run test:components:coverage`
 - SSR & API Adapter Contract Harnesses (`verify-public-cms.tsx`, `verify-media-assets.tsx`, `verify-admin-operations.tsx`): `npm run test:contracts`
-- Production build (`73` App Router routes including `/_not-found`; `43` static prerendered pages): `npm run build`
+- Production build (`73` App Router routes including `/_not-found`: `39 ○` static route entries, `34 ƒ` dynamic server-rendered routes; Next.js reports `43` internal static generation build steps including `/_not-found` and metadata/internal segments): `npm run build`
 - Lightweight Chromium Playwright E2E suite (starts local mock API server on `127.0.0.1:5000` and built Next server on `127.0.0.1:3000`, blocking external network calls): `npm run test:e2e`
 - Full dependency vulnerability gate (runtime + dev, fails on high or critical advisories): `npm run audit:all` (`npm audit --audit-level=high`)
 - Production dependency vulnerability gate (runtime visibility, fails on high or critical advisories): `npm run audit:prod` (`npm audit --omit=dev --audit-level=high`)
@@ -65,9 +65,9 @@ Strict fail-closed safety guards enforced in `backend/tests/helpers/integrationD
 
 - **Backend (`0` vulnerabilities across full & `--omit=dev` audits):**
   - Migrated `zod` cleanly to `^4.6.7`, resolving high-severity DoS advisory `GHSA-mrhx-c7xc-m3w5` (`<4.6.6`).
-  - Remediated Express transitive advisories (`proxy-addr`, `body-parser`, `qs`), updated `mongoose`, and upgraded dev tooling (`vitest@^5.1.2`, `@vitest/coverage-v8@^5.1.2`, `@typescript-eslint/*`, `vite`).
+  - Remediated Express transitive advisories (`proxy-addr`, `body-parser`, `qs`), updated `mongoose`, upgraded dev tooling (`vitest@^5.1.2`, `@vitest/coverage-v8@^5.1.2`, `@typescript-eslint/*`, `vite`), and updated `cross-spawn` (`7.0.6 -> 7.1.2`) in lockfiles for `GHSA-ghv9-86vm-4v8m`.
 - **Frontend (`0` vulnerabilities across full & `--omit=dev` audits):**
-  - Updated `next` & `eslint-config-next` within v15 (`15.5.25 -> 15.5.29`), resolved `sharp` / `source-map-js` / transitive dev advisories, and installed Vitest + React Testing Library + Playwright Chromium tooling cleanly.
+  - Updated `next` & `eslint-config-next` within v15 (`15.5.25 -> 15.5.29`), resolved `sharp` / `source-map-js` / transitive dev advisories, updated `cross-spawn` (`7.0.6 -> 7.1.2`) in lockfiles for `GHSA-ghv9-86vm-4v8m`, and installed Vitest + React Testing Library + Playwright Chromium tooling cleanly.
 - **Blocking Audit Enforcement:** Both `backend` and `frontend` enforce `npm run audit:all` (full runtime + dev tree) and `npm run audit:prod` (runtime visibility) at `--audit-level=high` as mandatory blocking gates in CI without `continue-on-error` or `|| true`.
 
 ---
@@ -82,4 +82,15 @@ Strict fail-closed safety guards enforced in `backend/tests/helpers/integrationD
   - Verified across five scenarios: (A) clean Git history scan, (B) clean working-tree copy scan, (C) real/synthetic secret injection in `backend/tests/email.test.ts` fails, (D) same-line `generic-api-key` secret alongside `lead-visitor-123` fails, and (E) identical `lead-*` key strings placed outside `backend/tests/email.test.ts` fail.
   - Never commit `.env`, `.env.local`, OAuth client secrets, session secrets, or provider credentials.
 - **Pending Environment-Dependent Verification:**
-  - Native MongoDB integration suite (`dbConstraintsAndConcurrency.test.ts`, 5 model/index/concurrency tests) remains unexecuted locally due to unavailable local `mongod` and remains a production prerequisite alongside Atlas index inspection, live OAuth/cookies, hosting proxy/CORS/CSRF, and remote GitHub Actions CI execution upon remote push.
+  - Native MongoDB integration suite (`dbConstraintsAndConcurrency.test.ts`, 5 model/index/concurrency tests) remains unexecuted locally due to unavailable local `mongod` and remains a production prerequisite alongside Atlas index inspection, live OAuth/cookies, hosting proxy/CORS/CSRF, real Render cold-start timing, and remote GitHub Actions CI execution upon remote push.
+
+---
+
+## 6. Phase 3 Render Cold-Start & Availability Verification
+
+- **Backend Health Readiness Contract (`backend/tests/health.test.ts`):**
+  - Verifies `/api/health` sets `Cache-Control: no-store`, passes `{ maxTimeMS: 600 }` to MongoDB `admin.ping()` coalesced under a single-flight lock (`inFlightDbPing`) retained across sequential `600ms` timeout windows until underlying settlement, returns `200 { success: true, data: { ready: true, readiness: 'ready', status: 'healthy' } }` when connected (even with `EMAIL_ENABLED=false`, `MEDIA_STORAGE_PROVIDER=disabled`, and `RESUME_STORAGE_PROVIDER=disabled`), and returns `503` with `DATABASE_UNAVAILABLE` and `ready: false` when disconnected, failing ping, or stalled past `600ms` without leaking credentials.
+- **Frontend Availability Coordinator & Flow Resilience (`frontend/tests/components/BackendAvailability.test.tsx`):**
+  - Uses Vitest fake timers cleanly against full production timing defaults (`9s` per probe covering connect + headers + bounded UTF-8 body consumption up to `64 KB`/`2 MB`, `90s` bounded startup window, incremental backoff capped at `5s`) without modifying production limits: verifies HTML startup page rejection, malformed/empty JSON rejection, oversized payload rejection, stalled-body abort, probe/overall timeout stopping with zero background keepalive polling, single-flight request coalescing (per browser tab / RootLayout provider), active-consumer vs passive RootLayout observer lifecycle (cancelling background checks on route navigation while tolerating React StrictMode), Retry/Cancel cleanup, stale-sequence guards, offline handling, separation of `401/403`, `SERVICE_BUSY`, and `provider_disabled` `503` errors, episode-based (`lastReadyAt`) first-probe (`attemptCount === 1`) CMS recovery without post-cooldown loops, Contact input preservation + unmount/cancel safety + non-replay on unknown POST outcomes, and Admin `503` non-redirect recovery + unconditional post-recovery session revalidation.
+- **Chromium E2E Cold-Start Simulation (`frontend/e2e/mock-api-server.mjs` & `frontend/e2e/app.spec.ts`):**
+  - Simulates cold-start HTTP `200 text/html` startup pages and HTTP `503` gateway responses before recovering cleanly (including explicit Cancel -> Retry) to verify non-blocking navigation/footer rendering, branded connecting banners, single automatic `/news` recovery without reload loops, Contact input preservation with exact single `POST /api/contact` count (`0` automatic replays), and `/admin` session warm-up without premature `/admin/login` redirect.

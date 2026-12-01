@@ -1,4 +1,18 @@
+import {
+  ApiFailureCategory,
+  backendAvailabilityCoordinator,
+  classifyApiFailure,
+  DEFAULT_MAX_API_JSON_BYTES,
+  DEFAULT_MAX_HEALTH_RESPONSE_BYTES,
+  DEFAULT_MUTATION_TIMEOUT_MS,
+  DEFAULT_REQUEST_TIMEOUT_MS,
+  fetchJsonWithBoundedTimeout,
+  validateReadinessPayload,
+} from './availability/backendAvailability';
+
 export interface SystemHealth {
+  ready?: boolean;
+  readiness?: string;
   status: string;
   timestamp: string;
   uptime: number;
@@ -11,6 +25,13 @@ export interface ApiResponse<T = unknown> {
   data?: T;
   message?: string;
   error?: string;
+  statusCode?: number;
+  errorCode?: string;
+  failureCategory?: ApiFailureCategory;
+  isAvailabilityError?: boolean;
+  isProviderDisabled?: boolean;
+  isAuthError?: boolean;
+  isOutcomeUnknown?: boolean;
 }
 
 function normalizeServerApiBaseUrl(rawUrl: string): string {
@@ -74,38 +95,93 @@ export async function apiClient<T>(
   const base = getApiBaseUrl();
   const cleanEndpoint = endpoint.startsWith('/') ? endpoint : `/${endpoint}`;
   const url = endpoint.startsWith('http') ? endpoint : `${base}${cleanEndpoint}`;
+  const method = (options.method || 'GET').toUpperCase();
+  const isMutating = method === 'POST' || method === 'PUT' || method === 'PATCH' || method === 'DELETE';
+  const timeoutMs = isMutating ? DEFAULT_MUTATION_TIMEOUT_MS : DEFAULT_REQUEST_TIMEOUT_MS;
 
   try {
-    const res = await fetch(url, {
-      ...options,
-      headers: {
-        'Content-Type': 'application/json',
-        ...options.headers,
-      },
-      credentials: 'include',
-    });
+    const { status, parsed, timedOut, abortedExternally, networkError } =
+      await fetchJsonWithBoundedTimeout(
+        url,
+        {
+          ...options,
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            ...options.headers,
+          },
+          credentials: 'include',
+        },
+        timeoutMs,
+        DEFAULT_MAX_API_JSON_BYTES
+      );
 
-    const data = await res.json().catch(() => null);
-    if (!res.ok || !data || !data.success) {
+    if (abortedExternally) {
+      return {
+        success: false,
+        error: 'Request was cancelled.',
+        errorCode: 'REQUEST_ABORTED',
+      };
+    }
+
+    if (timedOut || networkError || status === undefined || !parsed) {
+      const msg = isMutating
+        ? 'The request timed out or lost connection before confirmation was received. Please verify whether your action completed before repeating it.'
+        : 'Our server is starting or temporarily unavailable. This may take about a minute.';
+      if (typeof window !== 'undefined') {
+        backendAvailabilityCoordinator.markUnavailable(msg);
+      }
+      return {
+        success: false,
+        error: msg,
+        errorCode: timedOut ? 'REQUEST_TIMEOUT' : 'NETWORK_ERROR',
+        failureCategory: 'availability',
+        isAvailabilityError: true,
+        isOutcomeUnknown: isMutating,
+      };
+    }
+
+    if (parsed.isHtmlOrNonJson || !parsed.isJson || !parsed.body) {
+      const msg =
+        'Our server is starting or returned a temporary unavailable page. Please wait a moment and try again.';
+      if (typeof window !== 'undefined') {
+        backendAvailabilityCoordinator.markUnavailable(msg);
+      }
+      return {
+        success: false,
+        error: msg,
+        statusCode: status,
+        errorCode: parsed.isOversized ? 'RESPONSE_TOO_LARGE' : 'NON_JSON_RESPONSE',
+        failureCategory: 'availability',
+        isAvailabilityError: true,
+        isOutcomeUnknown: isMutating && status >= 500,
+      };
+    }
+
+    const data = parsed.body as Record<string, any>;
+    const rawErrorObj =
+      data?.error && typeof data.error === 'object' ? (data.error as Record<string, any>) : null;
+    const errorCode =
+      typeof rawErrorObj?.code === 'string'
+        ? rawErrorObj.code
+        : typeof data?.errorCode === 'string'
+        ? data.errorCode
+        : undefined;
+
+    if (status < 200 || status >= 300 || !data.success) {
       let errorMsg =
         typeof data?.error === 'string'
           ? data.error
-          : data?.error && typeof data.error === 'object' && 'message' in data.error && typeof data.error.message === 'string'
-          ? data.error.message
-          : data?.error && typeof data.error === 'object' && 'code' in data.error && typeof data.error.code === 'string'
-          ? data.error.code
+          : typeof rawErrorObj?.message === 'string'
+          ? rawErrorObj.message
+          : typeof errorCode === 'string'
+          ? errorCode
           : typeof data?.message === 'string'
           ? data.message
-          : `Request failed with status ${res.status}`;
+          : `Request failed with status ${status}`;
 
-      if (
-        data?.error &&
-        typeof data.error === 'object' &&
-        'details' in data.error &&
-        Array.isArray(data.error.details) &&
-        data.error.details.length > 0
-      ) {
-        const detailMsgs = data.error.details
+      if (Array.isArray(rawErrorObj?.details) && rawErrorObj.details.length > 0) {
+        const detailMsgs = rawErrorObj.details
           .map((d: unknown) =>
             d && typeof d === 'object' && 'message' in d && typeof (d as any).message === 'string'
               ? (d as any).message
@@ -117,44 +193,93 @@ export async function apiClient<T>(
         }
       }
 
+      const category = classifyApiFailure({
+        status,
+        contentType: parsed.contentType,
+        errorCode,
+      });
+
+      if (typeof window !== 'undefined' && category === 'availability') {
+        backendAvailabilityCoordinator.markUnavailable(errorMsg);
+      }
+
       return {
         success: false,
         error: errorMsg,
+        statusCode: status,
+        errorCode,
+        failureCategory: category,
+        isAvailabilityError: category === 'availability',
+        isProviderDisabled: category === 'provider_disabled',
+        isAuthError: category === 'auth',
+        isOutcomeUnknown: isMutating && (status === 502 || status === 504),
         data: undefined,
       };
     }
-    return data;
+
+    if (typeof window !== 'undefined') {
+      backendAvailabilityCoordinator.markReady();
+    }
+
+    return data as unknown as ApiResponse<T>;
   } catch (err) {
+    const msg = err instanceof Error ? err.message : 'Network communication error';
+    if (typeof window !== 'undefined') {
+      backendAvailabilityCoordinator.markUnavailable(msg);
+    }
     return {
       success: false,
-      error: err instanceof Error ? err.message : 'Network communication error',
+      error: msg,
+      errorCode: 'NETWORK_ERROR',
+      failureCategory: 'availability',
+      isAvailabilityError: true,
+      isOutcomeUnknown: isMutating,
     };
   }
 }
 
 /**
  * Fetch real system health status from backend /api/health.
- * Returns null gracefully if backend is unreachable.
+ * Returns null gracefully if backend is unreachable or starting up.
  */
 export async function fetchSystemHealth(): Promise<SystemHealth | null> {
   try {
     const base = getApiBaseUrl();
-    const res = await fetch(`${base}/health`, {
-      method: 'GET',
-      headers: { 'Content-Type': 'application/json' },
-      cache: 'no-store',
-    });
+    const { status, parsed } = await fetchJsonWithBoundedTimeout(
+      `${base}/health`,
+      {
+        method: 'GET',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        cache: 'no-store',
+      },
+      DEFAULT_REQUEST_TIMEOUT_MS,
+      DEFAULT_MAX_HEALTH_RESPONSE_BYTES
+    );
 
-    if (!res.ok) {
+    if (status === undefined || !parsed) {
+      if (typeof window !== 'undefined') {
+        backendAvailabilityCoordinator.markUnavailable();
+      }
       return null;
     }
 
-    const json = await res.json();
-    if (json.success && json.data) {
-      return json.data as SystemHealth;
+    const validation = validateReadinessPayload(status, parsed);
+    if (!validation.ready) {
+      if (typeof window !== 'undefined' && validation.category === 'availability') {
+        backendAvailabilityCoordinator.markUnavailable(validation.reason);
+      }
+      return null;
     }
-    return null;
+
+    if (typeof window !== 'undefined') {
+      backendAvailabilityCoordinator.markReady(validation.snapshot);
+    }
+
+    return validation.snapshot as SystemHealth;
   } catch {
+    if (typeof window !== 'undefined') {
+      backendAvailabilityCoordinator.markUnavailable();
+    }
     return null;
   }
 }
