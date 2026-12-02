@@ -130,10 +130,10 @@ describe('Real MongoDB Indexes, Singleton Guarantees & Concurrency Integration S
       slug: 'senior-pr-strategist',
       department: 'Advisory',
       location: 'New Delhi',
-      employmentType: 'full-time',
-      summary: 'Lead strategic media campaigns.',
+      employmentType: 'Full-time',
+      experience: '5+ years',
       description: 'Detailed strategic advisory role.',
-      status: 'open',
+      status: 'published',
     });
 
     const appDoc = await CareerApplication.create({
@@ -185,10 +185,10 @@ describe('Real MongoDB Indexes, Singleton Guarantees & Concurrency Integration S
       slug: 'crisis-analyst',
       department: 'Advisory',
       location: 'New Delhi',
-      employmentType: 'full-time',
-      summary: 'Monitor and brief rapid-response media desks.',
+      employmentType: 'Full-time',
+      experience: '3+ years',
       description: 'Detailed crisis analyst role.',
-      status: 'open',
+      status: 'published',
     });
     await expect(
       CareerApplication.create({
@@ -236,10 +236,10 @@ describe('Real MongoDB Indexes, Singleton Guarantees & Concurrency Integration S
     const checksum = 'c'.repeat(64);
     const uploading = await MediaAsset.create({
       title: 'Campaign Cover',
-      category: 'news',
+      category: 'media',
       storageProvider: 'cloudinary',
-      publicId: 'kalka/news/cover-1',
-      folder: 'kalka/news',
+      publicId: 'kalka/media/cover-1',
+      folder: 'kalka/media',
       originalFilename: 'cover-1.png',
       mimeType: 'image/png',
       format: 'png',
@@ -253,10 +253,10 @@ describe('Real MongoDB Indexes, Singleton Guarantees & Concurrency Integration S
     await expect(
       MediaAsset.create({
         title: 'Concurrent Duplicate',
-        category: 'news',
+        category: 'media',
         storageProvider: 'cloudinary',
-        publicId: 'kalka/news/cover-2',
-        folder: 'kalka/news',
+        publicId: 'kalka/media/cover-2',
+        folder: 'kalka/media',
         originalFilename: 'cover-2.png',
         mimeType: 'image/png',
         format: 'png',
@@ -274,7 +274,7 @@ describe('Real MongoDB Indexes, Singleton Guarantees & Concurrency Integration S
         $set: {
           lifecycleStatus: 'active',
           cloudinaryAssetId: 'cid-12345',
-          secureUrl: 'https://res.cloudinary.com/demo/image/upload/v1/kalka/news/cover-1.png',
+          secureUrl: 'https://res.cloudinary.com/demo/image/upload/v1/kalka/media/cover-1.png',
           activeReferenceWrites: 1,
           referenceWriteLeaseExpiresAt: new Date(Date.now() + 60_000),
         },
@@ -288,11 +288,11 @@ describe('Real MongoDB Indexes, Singleton Guarantees & Concurrency Integration S
     await expect(
       MediaAsset.create({
         title: 'Colliding Cloudinary ID',
-        category: 'news',
+        category: 'media',
         storageProvider: 'cloudinary',
         cloudinaryAssetId: 'cid-12345',
-        publicId: 'kalka/news/cover-3',
-        folder: 'kalka/news',
+        publicId: 'kalka/media/cover-3',
+        folder: 'kalka/media',
         originalFilename: 'cover-3.png',
         mimeType: 'image/png',
         format: 'png',
