@@ -6,6 +6,7 @@ on:
       - main
       - master
       - phase-2/backend-admin-refinement
+      - phase-4/netlify-free-migration
   pull_request:
     branches:
       - main
