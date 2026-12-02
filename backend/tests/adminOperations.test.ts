@@ -495,6 +495,142 @@ describe('Phase 2G — Admin Dashboard Refinement, News, Settings, Offices, User
       });
       expect(superDash.body.data.metrics.users).toMatchObject({ total: 2, active: 2 });
     });
+
+    it('uses CareerApplication archived filters accurately across active, archived, mixed, empty, and RBAC scenarios', async () => {
+      type SyntheticApp = { status: string; archived?: boolean };
+      const evaluateCount = (records: SyntheticApp[], filter: Record<string, unknown> = {}) =>
+        records.filter((doc) => {
+          if (filter.status && doc.status !== filter.status) return false;
+          if (filter.archived === true && doc.archived !== true) return false;
+          if (
+            filter.archived &&
+            typeof filter.archived === 'object' &&
+            '$ne' in (filter.archived as Record<string, unknown>) &&
+            doc.archived === (filter.archived as Record<string, unknown>).$ne
+          ) {
+            return false;
+          }
+          if ('isArchived' in filter) {
+            throw new Error('Unexpected Lead isArchived field queried on CareerApplication');
+          }
+          return true;
+        }).length;
+
+      let dataset: SyntheticApp[] = [];
+      const countSpy = vi
+        .spyOn(CareerApplication, 'countDocuments')
+        .mockImplementation(((filter: Record<string, unknown> = {}) =>
+          Promise.resolve(evaluateCount(dataset, filter))) as any);
+      vi.spyOn(Career, 'countDocuments').mockResolvedValue(3 as any);
+
+      // Establish HR_MANAGER session immediately before HR assertions
+      const hrSession = await createAuthenticatedSession({ role: 'HR_MANAGER' });
+
+      // 1. Empty recruitment collection
+      const emptyRes = await hrSession.agent.get('/api/admin/dashboard');
+      expect(emptyRes.status).toBe(200);
+      expect(emptyRes.body.data.metrics.applications).toEqual({
+        activeTotal: 0,
+        receivedCount: 0,
+        archivedTotal: 0,
+        unavailable: false,
+      });
+
+      // 2. Active recruitment applications only
+      dataset = [
+        { status: 'RECEIVED', archived: false },
+        { status: 'UNDER_REVIEW', archived: false },
+      ];
+      const activeOnlyRes = await hrSession.agent.get('/api/admin/dashboard');
+      expect(activeOnlyRes.status).toBe(200);
+      expect(activeOnlyRes.body.data.metrics.applications).toEqual({
+        activeTotal: 2,
+        receivedCount: 1,
+        archivedTotal: 0,
+        unavailable: false,
+      });
+
+      // 3. Archived recruitment applications only
+      dataset = [
+        { status: 'RECEIVED', archived: true },
+        { status: 'SHORTLISTED', archived: true },
+      ];
+      const archivedOnlyRes = await hrSession.agent.get('/api/admin/dashboard');
+      expect(archivedOnlyRes.status).toBe(200);
+      expect(archivedOnlyRes.body.data.metrics.applications).toEqual({
+        activeTotal: 0,
+        receivedCount: 0,
+        archivedTotal: 2,
+        unavailable: false,
+      });
+
+      // 4. Mixed active, legacy missing-archived, and archived records across statuses
+      dataset = [
+        { status: 'RECEIVED', archived: false },
+        { status: 'RECEIVED' }, // legacy missing `archived` defaults non-archived via { $ne: true }
+        { status: 'UNDER_REVIEW', archived: false },
+        { status: 'RECEIVED', archived: true },
+        { status: 'REJECTED', archived: true },
+      ];
+      const mixedRes = await hrSession.agent.get('/api/admin/dashboard');
+      expect(mixedRes.status).toBe(200);
+      expect(mixedRes.body.data.metrics.applications).toEqual({
+        activeTotal: 3,
+        receivedCount: 2,
+        archivedTotal: 2,
+        unavailable: false,
+      });
+      expect(countSpy).toHaveBeenCalledWith({ archived: { $ne: true } });
+      expect(countSpy).toHaveBeenCalledWith({ status: 'RECEIVED', archived: { $ne: true } });
+      expect(countSpy).toHaveBeenCalledWith({ archived: true });
+
+      // 5. SUPER_ADMIN also receives accurate counts while Lead metrics preserve `isArchived`
+      const leadCountSpy = vi.spyOn(Lead, 'countDocuments').mockResolvedValue(1 as any);
+      vi.spyOn(Service, 'countDocuments').mockResolvedValue(0 as any);
+      vi.spyOn(Industry, 'countDocuments').mockResolvedValue(0 as any);
+      vi.spyOn(CaseStudy, 'countDocuments').mockResolvedValue(0 as any);
+      vi.spyOn(Blog, 'countDocuments').mockResolvedValue(0 as any);
+      vi.spyOn(Client, 'countDocuments').mockResolvedValue(0 as any);
+      vi.spyOn(TeamMember, 'countDocuments').mockResolvedValue(0 as any);
+      vi.spyOn(Award, 'countDocuments').mockResolvedValue(0 as any);
+      vi.spyOn(News, 'countDocuments').mockResolvedValue(0 as any);
+      vi.spyOn(MediaAsset, 'countDocuments').mockResolvedValue(0 as any);
+      vi.spyOn(Office, 'countDocuments').mockResolvedValue(0 as any);
+      vi.spyOn(User, 'countDocuments').mockResolvedValue(1 as any);
+      vi.spyOn(Blog, 'find').mockReturnValue({
+        sort: () => ({ limit: () => ({ select: () => ({ lean: vi.fn().mockResolvedValue([]) }) }) }),
+      } as any);
+      vi.spyOn(Service, 'find').mockReturnValue({
+        sort: () => ({ limit: () => ({ select: () => ({ lean: vi.fn().mockResolvedValue([]) }) }) }),
+      } as any);
+      vi.spyOn(News, 'find').mockReturnValue({
+        sort: () => ({ limit: () => ({ select: () => ({ lean: vi.fn().mockResolvedValue([]) }) }) }),
+      } as any);
+
+      const superSession = await createAuthenticatedSession({ role: 'SUPER_ADMIN' });
+      const superMixedRes = await superSession.agent.get('/api/admin/dashboard');
+      expect(superMixedRes.status).toBe(200);
+      expect(superMixedRes.body.data.metrics.applications).toEqual({
+        activeTotal: 3,
+        receivedCount: 2,
+        archivedTotal: 2,
+        unavailable: false,
+      });
+      expect(leadCountSpy).toHaveBeenCalledWith({ isArchived: { $ne: true } });
+      expect(leadCountSpy).toHaveBeenCalledWith({ isArchived: true });
+
+      // 6. RBAC isolation: EDITOR and LEAD_MANAGER lack `applications:view`
+      const editorSession = await createAuthenticatedSession({ role: 'EDITOR' });
+      const editorDash = await editorSession.agent.get('/api/admin/dashboard');
+      expect(editorDash.status).toBe(200);
+      expect(editorDash.body.data.metrics.applications).toBeUndefined();
+
+      const leadMgrSession = await createAuthenticatedSession({ role: 'LEAD_MANAGER' });
+      const leadMgrDash = await leadMgrSession.agent.get('/api/admin/dashboard');
+      expect(leadMgrDash.status).toBe(200);
+      expect(leadMgrDash.body.data.metrics.applications).toBeUndefined();
+      expect(leadMgrDash.body.data.metrics.leads).toBeDefined();
+    });
   });
 
   describe('User Governance Security & Lead Assignment/Archival', () => {

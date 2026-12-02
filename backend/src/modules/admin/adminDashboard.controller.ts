@@ -265,14 +265,14 @@ export async function getDashboardOverview(
       tasks.push(
         (async () => {
           const [activeTotal, receivedCount, archivedTotal] = await Promise.all([
-            safeCount(CareerApplication.countDocuments({ isArchived: { $ne: true } })),
+            safeCount(CareerApplication.countDocuments({ archived: { $ne: true } })),
             safeCount(
               CareerApplication.countDocuments({
                 status: 'RECEIVED',
-                isArchived: { $ne: true },
+                archived: { $ne: true },
               })
             ),
-            safeCount(CareerApplication.countDocuments({ isArchived: true })),
+            safeCount(CareerApplication.countDocuments({ archived: true })),
           ]);
           metrics.applications = {
             activeTotal,
