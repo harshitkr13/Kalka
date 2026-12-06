@@ -19,6 +19,13 @@
 [build.environment]
   NODE_VERSION = "22"
 
+# Explicit Netlify Next.js Runtime (OpenNext adapter v5) configuration.
+# Monorepo repositories with no root package.json / netlify.toml on the legacy default branch
+# can skip UI framework auto-installation; declaring [[plugins]] with the devDependency under
+# `frontend/package.json` guarantees SSR/App Router function packaging on every build.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
+
 # Same-origin API reverse proxy to the existing Render Express backend.
 # - Keeps browser traffic same-origin under `/api/*` to preserve HttpOnly session cookies, CORS, and CSRF guarantees.
 # - Targets a fixed, explicit HTTPS upstream origin (zero user-controlled or query-interpolated hosts).
