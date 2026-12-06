@@ -3,9 +3,12 @@ import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { SectionHeader } from '@/components/editorial/SectionHeader';
 import { Gallery, GalleryItemData } from '@/components/editorial/Gallery';
+import { CmsUnavailableState } from '@/components/ui/CmsUnavailableState';
 import { FinalCta } from '@/sections/home/FinalCta';
-import { getPublicGalleryItems } from '@/lib/api/publicContent';
+import { getPublicGalleryItemsState } from '@/lib/api/publicContent';
 import { Images } from 'lucide-react';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Media Gallery & Visual Records | Kalka Co. Media Consultancy',
@@ -16,7 +19,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Media Gallery & Visual Records | Kalka Co. Media Consultancy',
     description: 'Documentary records of high-impact press conferences, executive briefings, and major strategic milestone announcements.',
-    url: 'https://kalka.co/media-gallery',
+    url: '/media-gallery',
     siteName: 'Kalka Co. Media Consultancy',
     type: 'website',
     images: ['/assets/social/og-default.jpg'],
@@ -30,7 +33,8 @@ export const metadata: Metadata = {
 };
 
 export default async function MediaGalleryPage() {
-  const galleryItemsRaw = await getPublicGalleryItems();
+  const result = await getPublicGalleryItemsState();
+  const galleryItemsRaw = result.status === 'ok' ? result.data : [];
 
   const galleryItems: GalleryItemData[] = galleryItemsRaw.map((item) => ({
     id: item.id,
@@ -68,7 +72,12 @@ export default async function MediaGalleryPage() {
               description="Click on any media entry to launch the high-resolution lightbox viewer."
             />
 
-            {galleryItems.length > 0 ? (
+            {result.status === 'unavailable' ? (
+              <CmsUnavailableState
+                title="Media Gallery Temporarily Unavailable"
+                description="We are unable to retrieve published visual records right now. Please refresh shortly."
+              />
+            ) : galleryItems.length > 0 ? (
               <Gallery items={galleryItems} />
             ) : (
               <div className="p-12 sm:p-16 rounded-xl bg-slate-50 border border-slate-200 text-center max-w-2xl mx-auto space-y-4 shadow-sm">

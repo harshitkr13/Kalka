@@ -1,28 +1,52 @@
 import { z } from 'zod';
+import {
+  DEFAULT_ADMIN_LIMIT,
+  DEFAULT_ADMIN_PAGE,
+  MAX_PAGE_LIMIT,
+  MAX_PAGE_NUMBER,
+  MAX_SEARCH_LENGTH,
+  strictPositiveIntQuery,
+  strictQueryString,
+} from '../../utils/querySafety';
 
 export const slugRegex = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 
 export const paginationQuerySchema = z.object({
-  page: z
-    .string()
-    .optional()
-    .transform((val) => (val ? Math.max(1, parseInt(val, 10)) : 1)),
-  limit: z
-    .string()
-    .optional()
-    .transform((val) => (val ? Math.min(100, Math.max(1, parseInt(val, 10))) : 20)),
-  search: z.string().optional(),
+  page: strictPositiveIntQuery({
+    field: 'page',
+    defaultValue: DEFAULT_ADMIN_PAGE,
+    max: MAX_PAGE_NUMBER,
+  }).transform((val) => val ?? DEFAULT_ADMIN_PAGE),
+  limit: strictPositiveIntQuery({
+    field: 'limit',
+    defaultValue: DEFAULT_ADMIN_LIMIT,
+    max: MAX_PAGE_LIMIT,
+  }).transform((val) => val ?? DEFAULT_ADMIN_LIMIT),
+  search: strictQueryString('search', MAX_SEARCH_LENGTH),
   status: z.enum(['all', 'published', 'draft', 'archived']).optional().default('all'),
-  sort: z.string().optional().default('createdAt'),
+  sort: strictQueryString('sort', 50),
   order: z.enum(['asc', 'desc']).optional().default('desc'),
-  category: z.string().optional(),
-  industry: z.string().optional(),
+  category: strictQueryString('category', MAX_SEARCH_LENGTH),
+  industry: strictQueryString('industry', MAX_SEARCH_LENGTH),
+});
+
+export const careerPaginationQuerySchema = paginationQuerySchema.extend({
+  status: z.enum(['all', 'published', 'draft', 'closed', 'archived']).optional().default('all'),
+});
+
+export const clientPaginationQuerySchema = paginationQuerySchema.extend({
+  approvalStatus: z
+    .enum(['all', 'PENDING_APPROVAL', 'APPROVED', 'RESTRICTED'])
+    .optional()
+    .default('all'),
 });
 
 // Service Validation
 export const createServiceSchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(100),
   slug: z.string().regex(slugRegex, 'Slug must be lowercase alphanumeric with hyphens'),
+  category: z.string().trim().max(80).optional(),
+  tagline: z.string().trim().max(240).optional(),
   shortDescription: z.string().min(10, 'Short description must be at least 10 characters').max(300),
   description: z.string().min(20, 'Full description must be at least 20 characters'),
   heroImage: z.string().optional(),
@@ -51,7 +75,11 @@ export const updateServiceSchema = createServiceSchema.partial();
 export const createIndustrySchema = z.object({
   name: z.string().min(2, 'Name must be at least 2 characters').max(100),
   slug: z.string().regex(slugRegex, 'Slug must be lowercase alphanumeric with hyphens'),
+  sectorTag: z.string().trim().max(80).optional(),
+  heroExcerpt: z.string().trim().max(320).optional(),
   description: z.string().min(10, 'Description must be at least 10 characters'),
+  keyChallenges: z.array(z.string().trim().min(1)).optional().default([]),
+  strategicApproach: z.string().trim().optional(),
   heroImage: z.string().optional(),
   relatedServices: z.array(z.string().trim().min(1)).optional().default([]),
   caseStudies: z.array(z.string().trim().min(1)).optional().default([]),
@@ -101,12 +129,14 @@ export const createBlogSchema = z.object({
   slug: z.string().regex(slugRegex, 'Slug must be lowercase alphanumeric with hyphens'),
   subtitle: z.string().optional(),
   excerpt: z.string().min(10, 'Excerpt must be at least 10 characters').max(400),
+  pullQuote: z.string().trim().max(500).optional(),
   content: z.string().min(20, 'Content must be at least 20 characters'),
   author: z.object({
     name: z.string().min(2, 'Author name is required'),
     role: z.string().min(2, 'Author role is required'),
     avatar: z.string().optional(),
   }),
+  coverImage: z.string().optional(),
   category: z.string().min(2, 'Category is required'),
   tags: z.array(z.string().trim().min(1)).optional().default([]),
   featured: z.boolean().optional().default(false),
@@ -219,7 +249,7 @@ export const createCareerSchema = z.object({
   requirements: z.array(z.string().trim().min(1)).optional().default([]),
   responsibilities: z.array(z.string().trim().min(1)).optional().default([]),
   deadline: z.string().optional(),
-  applicationEmail: z.string().email().optional().default('djdurgesh8@gmail.com'),
+  applicationEmail: z.string().email().optional().default('kalkacomediaconsultancy@gmail.com'),
   applicationUrl: z.string().optional(),
   displayOrder: z.number().optional().default(0),
   featured: z.boolean().optional().default(false),
@@ -286,5 +316,357 @@ export const updateGallerySchema = z
       ...data,
       ...(finalUrl ? { imageUrl: finalUrl } : {}),
     };
+  });
+
+// Career Applications & Recruitment Workflow Validation (Phase 2D)
+const isoDateOnlyRegex = /^\d{4}-\d{2}-\d{2}$/;
+
+function isValidIsoCalendarDate(val: string | undefined): boolean {
+  if (!val) return true;
+  if (!isoDateOnlyRegex.test(val)) return false;
+  const [y, m, d] = val.split('-').map(Number);
+  const parsed = new Date(Date.UTC(y, m - 1, d));
+  return (
+    parsed.getUTCFullYear() === y &&
+    parsed.getUTCMonth() === m - 1 &&
+    parsed.getUTCDate() === d
+  );
+}
+
+export const adminApplicationQuerySchema = z.object({
+  page: strictPositiveIntQuery({
+    field: 'page',
+    defaultValue: DEFAULT_ADMIN_PAGE,
+    max: MAX_PAGE_NUMBER,
+  }).transform((val) => val ?? DEFAULT_ADMIN_PAGE),
+  limit: strictPositiveIntQuery({
+    field: 'limit',
+    defaultValue: DEFAULT_ADMIN_LIMIT,
+    max: MAX_PAGE_LIMIT,
+  }).transform((val) => val ?? DEFAULT_ADMIN_LIMIT),
+  search: strictQueryString('search', MAX_SEARCH_LENGTH),
+  careerId: strictQueryString('careerId', 50),
+  status: z
+    .enum([
+      'all',
+      'RECEIVED',
+      'UNDER_REVIEW',
+      'SHORTLISTED',
+      'INTERVIEW_SCHEDULED',
+      'SELECTED',
+      'REJECTED',
+    ])
+    .optional()
+    .default('all'),
+  archived: z.enum(['all', 'active', 'archived']).optional().default('active'),
+  fromDate: strictQueryString('fromDate', 20).refine(
+    isValidIsoCalendarDate,
+    { message: 'fromDate must be a valid calendar date in YYYY-MM-DD format' }
+  ),
+  toDate: strictQueryString('toDate', 20).refine(
+    isValidIsoCalendarDate,
+    { message: 'toDate must be a valid calendar date in YYYY-MM-DD format' }
+  ),
+  sort: strictQueryString('sort', 50),
+  order: z.enum(['asc', 'desc']).optional().default('desc'),
+});
+
+export const adminUpdateApplicationStatusSchema = z.object({
+  status: z.enum([
+    'RECEIVED',
+    'UNDER_REVIEW',
+    'SHORTLISTED',
+    'INTERVIEW_SCHEDULED',
+    'SELECTED',
+    'REJECTED',
+  ]),
+  expectedCurrentStatus: z
+    .enum([
+      'RECEIVED',
+      'UNDER_REVIEW',
+      'SHORTLISTED',
+      'INTERVIEW_SCHEDULED',
+      'SELECTED',
+      'REJECTED',
+    ])
+    .optional(),
+  reason: z.string().trim().max(500).optional(),
+  confirmReopen: z.boolean().optional().default(false),
+});
+
+export const adminAddApplicationNoteSchema = z.object({
+  content: z.string().trim().min(2, 'Note content must be at least 2 characters').max(2000),
+});
+
+export const adminArchiveApplicationSchema = z.object({
+  archived: z.boolean(),
+});
+
+export const adminDeleteApplicationSchema = z.object({
+  confirmPermanentDelete: z.literal(true, {
+    error: 'Explicit confirmation (confirmPermanentDelete: true) is required to delete an application',
+  }),
+});
+
+// Phase 2G — Safe URL helpers for News, Settings, Offices, and Users
+function hasControlCharacters(raw: string): boolean {
+  for (let i = 0; i < raw.length; i++) {
+    const code = raw.charCodeAt(i);
+    if (code < 32 || code === 127) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isSafeHttpOrHttpsUrl(raw: string): boolean {
+  if (hasControlCharacters(raw)) return false;
+  try {
+    const parsed = new URL(raw);
+    if (parsed.username || parsed.password) return false;
+    return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function isSafeImageReference(raw: string): boolean {
+  if (raw === '') return true;
+  if (hasControlCharacters(raw)) return false;
+  if (raw.startsWith('/')) {
+    const pathPart = raw.split(/[?#]/)[0] || '';
+    if (raw.startsWith('//') || raw.startsWith('/\\') || pathPart.includes('\\')) {
+      return false;
+    }
+    return true;
+  }
+  return isSafeHttpOrHttpsUrl(raw);
+}
+
+const APPROVED_SOCIAL_HOSTS: Record<string, readonly string[]> = {
+  linkedin: ['linkedin.com', 'www.linkedin.com', 'in.linkedin.com'],
+  twitter: ['x.com', 'www.x.com', 'twitter.com', 'www.twitter.com'],
+  instagram: ['instagram.com', 'www.instagram.com'],
+  youtube: ['youtube.com', 'www.youtube.com', 'youtu.be', 'm.youtube.com'],
+  facebook: ['facebook.com', 'www.facebook.com', 'm.facebook.com'],
+};
+
+function socialUrlSchema(platform: keyof typeof APPROVED_SOCIAL_HOSTS) {
+  return z
+    .string()
+    .trim()
+    .max(300)
+    .refine((val) => {
+      if (!val) return true;
+      if (hasControlCharacters(val)) return false;
+      try {
+        const parsed = new URL(val);
+        if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+          return false;
+        }
+        return APPROVED_SOCIAL_HOSTS[platform].includes(parsed.hostname.toLowerCase());
+      } catch {
+        return false;
+      }
+    }, {
+      message: `Invalid ${platform} URL. Use an https:// link on an official ${platform} domain or leave blank to clear.`,
+    })
+    .optional();
+}
+
+const APPROVED_MAP_HOSTS = new Set([
+  'maps.app.goo.gl',
+  'goo.gl',
+  'maps.google.com',
+  'www.google.com',
+  'google.com',
+  'maps.apple.com',
+  'www.openstreetmap.org',
+  'openstreetmap.org',
+]);
+
+const optionalMapUrlSchema = z
+  .string()
+  .trim()
+  .max(500)
+  .refine((val) => {
+    if (!val) return true;
+    if (hasControlCharacters(val)) return false;
+    try {
+      const parsed = new URL(val);
+      if (parsed.protocol !== 'https:' || parsed.username || parsed.password) {
+        return false;
+      }
+      return APPROVED_MAP_HOSTS.has(parsed.hostname.toLowerCase());
+    } catch {
+      return false;
+    }
+  }, { message: 'Map link must use https:// on an approved map domain (Google Maps, Apple Maps, or OpenStreetMap).' })
+  .optional();
+
+// News Validation (Phase 2G)
+export const createNewsSchema = z
+  .object({
+    title: z.string().trim().min(3, 'Title must be at least 3 characters').max(200),
+    slug: z.string().regex(slugRegex, 'Slug must be lowercase alphanumeric with hyphens'),
+    summary: z.string().trim().min(10, 'Summary must be at least 10 characters').max(500),
+    content: z.string().trim().min(10, 'Content must be at least 10 characters').max(50000),
+    category: z.string().trim().min(2, 'Category must be at least 2 characters').max(80),
+    source: z.string().trim().max(160).optional(),
+    externalUrl: z
+      .string()
+      .trim()
+      .max(500)
+      .refine((val) => !val || isSafeHttpOrHttpsUrl(val), {
+        message: 'External link must be a valid http:// or https:// URL',
+      })
+      .optional(),
+    coverImage: z
+      .string()
+      .trim()
+      .max(600)
+      .refine((val) => isSafeImageReference(val), {
+        message: 'Cover image must be a valid local /assets/... path or http(s) URL',
+      })
+      .optional(),
+    featured: z.boolean().optional().default(false),
+    status: z.enum(['published', 'draft', 'archived']).optional().default('draft'),
+    publishedAt: z
+      .string()
+      .trim()
+      .refine((val) => !val || !Number.isNaN(new Date(val).getTime()), {
+        message: 'Invalid publication date/time',
+      })
+      .optional(),
+  })
+  .strict();
+
+export const updateNewsSchema = createNewsSchema.partial().strict();
+
+// Settings Validation (Phase 2G — strictly rejects unknown/secret keys)
+const phoneDisplayRegex = /^[0-9+\-()\s/]{6,40}$/;
+
+export const updateSettingsSchema = z
+  .object({
+    siteName: z.string().trim().min(2, 'Site name must be at least 2 characters').max(140).optional(),
+    siteTagline: z.string().trim().min(2, 'Tagline must be at least 2 characters').max(220).optional(),
+    siteDescription: z.string().trim().max(800).optional(),
+    contactEmail: z.string().trim().email('Enter a valid public contact email').max(150).optional(),
+    contactPhone: z
+      .string()
+      .trim()
+      .regex(phoneDisplayRegex, 'Enter valid public telephone numbers (6–40 chars)')
+      .optional(),
+    whatsappNumber: z
+      .string()
+      .trim()
+      .refine((val) => val === '' || /^[0-9+\-\s]{7,25}$/.test(val), {
+        message: 'Enter a valid WhatsApp phone number or leave blank',
+      })
+      .optional(),
+    businessHours: z.string().trim().max(120).optional(),
+    primaryOffice: z.string().trim().max(240).optional(),
+    socialLinks: z
+      .object({
+        linkedin: socialUrlSchema('linkedin'),
+        twitter: socialUrlSchema('twitter'),
+        instagram: socialUrlSchema('instagram'),
+        youtube: socialUrlSchema('youtube'),
+        facebook: socialUrlSchema('facebook'),
+      })
+      .strict()
+      .optional(),
+    seoDefaults: z
+      .object({
+        title: z.string().trim().min(5, 'SEO title must be at least 5 characters').max(160).optional(),
+        description: z
+          .string()
+          .trim()
+          .min(10, 'SEO description must be at least 10 characters')
+          .max(500)
+          .optional(),
+        ogImage: z
+          .string()
+          .trim()
+          .max(600)
+          .refine((val) => isSafeImageReference(val), {
+            message: 'Open Graph image must be a valid local /assets/... path or https:// URL',
+          })
+          .optional(),
+      })
+      .strict()
+      .optional(),
+    isMaintenanceMode: z.boolean().optional(),
+    expectedUpdatedAt: z.string().datetime({ message: 'Invalid Settings conflict timestamp' }).optional(),
+  })
+  .strict();
+
+// Office Validation (Phase 2G)
+export const officePaginationQuerySchema = paginationQuerySchema.extend({
+  status: z.enum(['all', 'published', 'draft', 'archived']).optional().default('all'),
+});
+
+export const createOfficeSchema = z
+  .object({
+    name: z.string().trim().min(2, 'Office name must be at least 2 characters').max(140),
+    city: z.string().trim().min(2, 'City is required').max(100),
+    state: z.string().trim().max(100).optional(),
+    postalCode: z.string().trim().max(24).optional(),
+    country: z.string().trim().min(2, 'Country is required').max(100),
+    address: z.string().trim().min(4, 'Location line / address must be at least 4 characters').max(300),
+    phone: z
+      .string()
+      .trim()
+      .refine((val) => val === '' || phoneDisplayRegex.test(val), {
+        message: 'Invalid telephone format',
+      })
+      .optional(),
+    email: z
+      .string()
+      .trim()
+      .refine((val) => val === '' || z.string().email().safeParse(val).success, {
+        message: 'Invalid office email address',
+      })
+      .optional(),
+    businessHours: z.string().trim().max(120).optional(),
+    mapUrl: optionalMapUrlSchema,
+    isHeadquarters: z.boolean().optional().default(false),
+    displayOrder: z.number().int().min(0).max(9999).optional().default(0),
+    status: z.enum(['published', 'draft', 'archived']).optional().default('draft'),
+  })
+  .strict();
+
+export const updateOfficeSchema = createOfficeSchema.partial().strict();
+
+// Admin User Directory & Governance Validation (Phase 2G — SUPER_ADMIN only)
+export const adminUserQuerySchema = z.object({
+  page: strictPositiveIntQuery({
+    field: 'page',
+    defaultValue: DEFAULT_ADMIN_PAGE,
+    max: MAX_PAGE_NUMBER,
+  }).transform((val) => val ?? DEFAULT_ADMIN_PAGE),
+  limit: strictPositiveIntQuery({
+    field: 'limit',
+    defaultValue: DEFAULT_ADMIN_LIMIT,
+    max: MAX_PAGE_LIMIT,
+  }).transform((val) => val ?? DEFAULT_ADMIN_LIMIT),
+  search: strictQueryString('search', MAX_SEARCH_LENGTH),
+  role: z
+    .enum(['all', 'SUPER_ADMIN', 'CONTENT_MANAGER', 'EDITOR', 'LEAD_MANAGER', 'HR_MANAGER'])
+    .optional()
+    .default('all'),
+  active: z.enum(['all', 'true', 'false']).optional().default('all'),
+});
+
+export const adminUpdateUserSchema = z
+  .object({
+    role: z
+      .enum(['SUPER_ADMIN', 'CONTENT_MANAGER', 'EDITOR', 'LEAD_MANAGER', 'HR_MANAGER'])
+      .optional(),
+    active: z.boolean().optional(),
+  })
+  .strict()
+  .refine((data) => data.role !== undefined || data.active !== undefined, {
+    message: 'Specify at least one permitted field (role or active) to update.',
   });
 

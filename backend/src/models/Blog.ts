@@ -11,6 +11,7 @@ export interface IBlog extends Document {
   slug: string;
   subtitle?: string;
   excerpt: string;
+  pullQuote?: string;
   content: string;
   author: IBlogAuthor;
   coverImage?: string;
@@ -31,6 +32,7 @@ const BlogSchema = new Schema<IBlog>(
     slug: { type: String, required: true, unique: true, lowercase: true, trim: true, index: true },
     subtitle: { type: String, trim: true },
     excerpt: { type: String, required: true, trim: true },
+    pullQuote: { type: String, trim: true },
     content: { type: String, required: true, trim: true },
     author: {
       name: { type: String, required: true, trim: true },

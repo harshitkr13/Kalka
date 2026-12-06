@@ -1,6 +1,24 @@
 import type { MetadataRoute } from 'next';
+import { getSiteUrl, isSearchIndexingEnabled } from '@/lib/config/site';
+
+export const dynamic = 'force-dynamic';
 
 export default function robots(): MetadataRoute.Robots {
+  const siteUrl = getSiteUrl();
+  const allowIndexing = isSearchIndexingEnabled();
+
+  if (!allowIndexing) {
+    return {
+      rules: [
+        {
+          userAgent: '*',
+          disallow: '/',
+        },
+      ],
+      sitemap: `${siteUrl}/sitemap.xml`,
+    };
+  }
+
   return {
     rules: [
       {
@@ -15,7 +33,7 @@ export default function robots(): MetadataRoute.Robots {
         ],
       },
     ],
-    sitemap: 'https://kalka.co/sitemap.xml',
-    host: 'https://kalka.co',
+    sitemap: `${siteUrl}/sitemap.xml`,
+    host: siteUrl,
   };
 }

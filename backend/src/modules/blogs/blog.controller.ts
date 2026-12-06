@@ -2,27 +2,49 @@ import { Request, Response, NextFunction } from 'express';
 import { Blog } from '../../models/Blog';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
+import { buildSafeSearchRegex } from '../../utils/querySafety';
 
 export async function getBlogs(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const { featured, category, tag, limit = 20, page = 1 } = req.query as {
+    const { featured, category, tag, search, limit = 20, page = 1 } = req.query as {
       featured?: string;
       category?: string;
       tag?: string;
+      search?: string;
       limit?: number;
       page?: number;
     };
+
+    const now = new Date();
+    const andConditions: Record<string, unknown>[] = [
+      { $or: [{ publishedAt: { $lte: now } }, { publishedAt: { $exists: false } }, { publishedAt: null }] },
+    ];
 
     const filter: Record<string, unknown> = { status: 'published' };
     if (featured !== undefined) {
       filter.featured = featured === 'true';
     }
-    if (category) {
-      filter.category = { $regex: new RegExp(category, 'i') };
+    const categoryRegex = buildSafeSearchRegex(category, 'category');
+    if (categoryRegex) {
+      filter.category = { $regex: categoryRegex };
     }
-    if (tag) {
-      filter.tags = { $in: [new RegExp(tag, 'i')] };
+    const tagRegex = buildSafeSearchRegex(tag, 'tag');
+    if (tagRegex) {
+      filter.tags = { $in: [tagRegex] };
     }
+    const searchRegex = buildSafeSearchRegex(search, 'search');
+    if (searchRegex) {
+      andConditions.push({
+        $or: [
+          { title: searchRegex },
+          { subtitle: searchRegex },
+          { excerpt: searchRegex },
+          { category: searchRegex },
+          { tags: { $in: [searchRegex] } },
+        ],
+      });
+    }
+    filter.$and = andConditions;
 
     const skip = (page - 1) * limit;
     const [blogs, total] = await Promise.all([
@@ -44,7 +66,12 @@ export async function getBlogs(req: Request, res: Response, next: NextFunction):
 export async function getBlogBySlug(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
     const { slug } = req.params;
-    const blog = await Blog.findOne({ slug: slug.toLowerCase(), status: 'published' }).lean();
+    const now = new Date();
+    const blog = await Blog.findOne({
+      slug: slug.toLowerCase(),
+      status: 'published',
+      $or: [{ publishedAt: { $lte: now } }, { publishedAt: { $exists: false } }, { publishedAt: null }],
+    }).lean();
 
     if (!blog) {
       throw AppError.notFound(`Blog article not found with slug '${slug}'`);

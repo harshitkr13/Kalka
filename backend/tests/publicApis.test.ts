@@ -18,14 +18,16 @@ import { Settings } from '../src/models/Settings';
 describe('Public Content API Endpoints', () => {
   it('GET /api/settings should return settings envelope with defaults even when DB empty', async () => {
     vi.spyOn(Settings, 'findOne').mockReturnValue({
-      lean: vi.fn().mockResolvedValue(null),
+      sort: vi.fn().mockReturnValue({
+        lean: vi.fn().mockResolvedValue(null),
+      }),
     } as any);
 
     const res = await request(app).get('/api/settings');
     expect(res.status).toBe(200);
     expect(res.body.success).toBe(true);
     expect(res.body.data.siteName).toBe('Kalka Co. Media Consultancy');
-    expect(res.body.data.contactEmail).toBe('djdurgesh8@gmail.com');
+    expect(res.body.data.contactEmail).toBe('kalkacomediaconsultancy@gmail.com');
   });
 
   it('GET /api/services should return standard envelope with list', async () => {

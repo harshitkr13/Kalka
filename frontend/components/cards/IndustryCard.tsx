@@ -46,6 +46,7 @@ export const IndustryCard: React.FC<IndustryCardProps & { className?: string }> 
             src={resolvedImage}
             alt={title}
             fill
+            unoptimized={resolvedImage.startsWith('http://') || resolvedImage.startsWith('https://')}
             className="object-cover transition-transform duration-500 group-hover:scale-105"
             sizes="(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw"
           />

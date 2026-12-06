@@ -1,9 +1,14 @@
 import { z } from 'zod';
+import {
+  MAX_PAGE_LIMIT,
+  MAX_PAGE_NUMBER,
+  strictPositiveIntQuery,
+} from '../../utils/querySafety';
 
 export const teamQuerySchema = z.object({
   featured: z.enum(['true', 'false']).optional(),
-  limit: z.string().optional().transform((val) => (val ? parseInt(val, 10) : undefined)),
-  page: z.string().optional().transform((val) => (val ? parseInt(val, 10) : undefined)),
+  limit: strictPositiveIntQuery({ field: 'limit', max: MAX_PAGE_LIMIT }),
+  page: strictPositiveIntQuery({ field: 'page', max: MAX_PAGE_NUMBER }),
 });
 
 export const teamParamsSchema = z.object({

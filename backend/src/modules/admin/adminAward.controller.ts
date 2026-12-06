@@ -4,11 +4,25 @@ import { Award } from '../../models/Award';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
+import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
+import { withMediaReferenceLease } from '../../services/media/mediaUsage.service';
 import {
   paginationQuerySchema,
   createAwardSchema,
   updateAwardSchema,
 } from './admin.validation';
+
+const ALLOWED_AWARD_SORT_FIELDS = [
+  'year',
+  'displayOrder',
+  'createdAt',
+  'updatedAt',
+  'name',
+  'organization',
+  'category',
+  'status',
+  'featured',
+] as const;
 
 export async function listAwards(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -19,8 +33,8 @@ export async function listAwards(req: Request, res: Response, next: NextFunction
       filter.status = query.status;
     }
 
-    if (query.search) {
-      const searchRegex = new RegExp(query.search.trim(), 'i');
+    const searchRegex = buildSafeSearchRegex(query.search, 'search');
+    if (searchRegex) {
       filter.$or = [
         { name: searchRegex },
         { organization: searchRegex },
@@ -30,7 +44,7 @@ export async function listAwards(req: Request, res: Response, next: NextFunction
     }
 
     const skip = (query.page - 1) * query.limit;
-    const sortField = query.sort || 'year';
+    const sortField = resolveAllowedSortField(query.sort, ALLOWED_AWARD_SORT_FIELDS, 'year');
     const sortOrder = query.order === 'asc' ? 1 : -1;
 
     const [items, total] = await Promise.all([
@@ -81,7 +95,7 @@ export async function createAward(req: Request, res: Response, next: NextFunctio
       }
     }
 
-    const item = await Award.create(body);
+    const item = await withMediaReferenceLease([body.image], () => Award.create(body));
     sendSuccess(res, item, 'Award created successfully', 201);
   } catch (error) {
     next(error);
@@ -107,8 +121,10 @@ export async function updateAward(req: Request, res: Response, next: NextFunctio
       }
     }
 
-    Object.assign(item, body);
-    await item.save();
+    await withMediaReferenceLease([body.image ?? item.image], async () => {
+      Object.assign(item, body);
+      await item.save();
+    });
 
     sendSuccess(res, item, 'Award updated successfully');
   } catch (error) {

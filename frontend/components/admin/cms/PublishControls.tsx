@@ -10,6 +10,7 @@ export interface PublishControlsProps {
   isSubmitting?: boolean;
   hasUnsavedChanges?: boolean;
   backHref: string;
+  publishPermission?: string;
   onSaveDraft: () => void;
   onPublish: () => void;
 }
@@ -19,11 +20,12 @@ export const PublishControls: React.FC<PublishControlsProps> = ({
   isSubmitting = false,
   hasUnsavedChanges = false,
   backHref,
+  publishPermission = 'content:publish',
   onSaveDraft,
   onPublish,
 }) => {
   const { hasPermission } = useAdminAuth();
-  const canPublish = hasPermission('content:publish');
+  const canPublish = hasPermission(publishPermission);
 
   const isPublished = currentStatus === 'published';
 

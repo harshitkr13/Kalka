@@ -4,7 +4,20 @@ import { Blog } from '../../models/Blog';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
+import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
 import { paginationQuerySchema, createBlogSchema, updateBlogSchema } from './admin.validation';
+import { withMediaReferenceLease } from '../../services/media/mediaUsage.service';
+
+const ALLOWED_BLOG_SORT_FIELDS = [
+  'createdAt',
+  'updatedAt',
+  'publishedAt',
+  'title',
+  'slug',
+  'category',
+  'status',
+  'featured',
+] as const;
 
 export async function listBlogs(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -19,8 +32,8 @@ export async function listBlogs(req: Request, res: Response, next: NextFunction)
       filter.category = query.category;
     }
 
-    if (query.search) {
-      const searchRegex = new RegExp(query.search.trim(), 'i');
+    const searchRegex = buildSafeSearchRegex(query.search, 'search');
+    if (searchRegex) {
       filter.$or = [
         { title: searchRegex },
         { slug: searchRegex },
@@ -30,7 +43,7 @@ export async function listBlogs(req: Request, res: Response, next: NextFunction)
     }
 
     const skip = (query.page - 1) * query.limit;
-    const sortField = query.sort || 'createdAt';
+    const sortField = resolveAllowedSortField(query.sort, ALLOWED_BLOG_SORT_FIELDS, 'createdAt');
     const sortOrder = query.order === 'asc' ? 1 : -1;
 
     const [blogs, total] = await Promise.all([
@@ -86,11 +99,13 @@ export async function createBlog(req: Request, res: Response, next: NextFunction
       throw new AppError(`An article with slug '${body.slug}' already exists`, 409, 'DUPLICATE_SLUG');
     }
 
-    const newBlog = await Blog.create({
-      ...body,
-      slug: body.slug.toLowerCase(),
-      publishedAt: body.publishedAt ? new Date(body.publishedAt) : new Date(),
-    });
+    const newBlog = await withMediaReferenceLease([body.coverImage, body.author?.avatar], () =>
+      Blog.create({
+        ...body,
+        slug: body.slug.toLowerCase(),
+        publishedAt: body.publishedAt ? new Date(body.publishedAt) : new Date(),
+      })
+    );
 
     sendSuccess(res, newBlog, 'Article created successfully', 201);
   } catch (error) {
@@ -125,11 +140,17 @@ export async function updateBlog(req: Request, res: Response, next: NextFunction
       blog.slug = body.slug.toLowerCase();
     }
 
-    Object.assign(blog, body);
-    if (body.publishedAt) {
-      blog.publishedAt = new Date(body.publishedAt);
-    }
-    await blog.save();
+    const mediaRefs = [
+      body.coverImage ?? blog.coverImage,
+      body.author?.avatar ?? blog.author?.avatar,
+    ];
+    await withMediaReferenceLease(mediaRefs, async () => {
+      Object.assign(blog, body);
+      if (body.publishedAt) {
+        blog.publishedAt = new Date(body.publishedAt);
+      }
+      await blog.save();
+    });
 
     sendSuccess(res, blog, 'Article updated successfully');
   } catch (error) {

@@ -4,23 +4,36 @@ import { Career } from '../../models/Career';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
+import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
 import {
-  paginationQuerySchema,
+  careerPaginationQuerySchema,
   createCareerSchema,
   updateCareerSchema,
 } from './admin.validation';
 
+const ALLOWED_CAREER_SORT_FIELDS = [
+  'createdAt',
+  'updatedAt',
+  'title',
+  'slug',
+  'department',
+  'location',
+  'displayOrder',
+  'status',
+  'featured',
+] as const;
+
 export async function listCareers(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
-    const query = paginationQuerySchema.parse(req.query);
+    const query = careerPaginationQuerySchema.parse(req.query);
     const filter: Record<string, unknown> = {};
 
     if (query.status && query.status !== 'all') {
       filter.status = query.status;
     }
 
-    if (query.search) {
-      const searchRegex = new RegExp(query.search.trim(), 'i');
+    const searchRegex = buildSafeSearchRegex(query.search, 'search');
+    if (searchRegex) {
       filter.$or = [
         { title: searchRegex },
         { slug: searchRegex },
@@ -31,7 +44,7 @@ export async function listCareers(req: Request, res: Response, next: NextFunctio
     }
 
     const skip = (query.page - 1) * query.limit;
-    const sortField = query.sort || 'createdAt';
+    const sortField = resolveAllowedSortField(query.sort, ALLOWED_CAREER_SORT_FIELDS, 'createdAt');
     const sortOrder = query.order === 'asc' ? 1 : -1;
 
     const [careers, total] = await Promise.all([

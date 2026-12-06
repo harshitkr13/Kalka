@@ -4,6 +4,7 @@ import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { CMSPageHeader } from '@/components/admin/cms/CMSPageHeader';
+import { MediaSelectorField } from '@/components/admin/media/MediaSelectorField';
 import { createAdminItem } from '@/lib/api/adminCms';
 
 export default function AdminNewClientPage() {
@@ -166,16 +167,16 @@ export default function AdminNewClientPage() {
             </select>
           </div>
 
-          <div>
-            <label className="block text-xs font-semibold uppercase font-mono text-slate-300 mb-1">
-              Logo Asset URL / Path
-            </label>
-            <input
-              type="text"
+          <div className="md:col-span-2">
+            <MediaSelectorField
+              label="Logo Asset URL / Path"
               value={logo}
-              onChange={(e) => setLogo(e.target.value)}
-              className="w-full px-3 py-2 bg-slate-950 border border-slate-800 rounded-lg text-slate-100 text-sm focus:border-amber-500 focus:outline-none"
-              placeholder="/assets/brand/kalka-co-logo.svg or URL"
+              onChange={(val) => {
+                setLogo(val);
+                setLogoAsset(val);
+              }}
+              defaultCategory="clients"
+              placeholder="/assets/brand/kalka-co-logo.svg or Cloudinary URL"
             />
           </div>
 

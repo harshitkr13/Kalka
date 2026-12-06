@@ -29,9 +29,11 @@ export const FilterBar: React.FC<FilterBarProps> = ({
         return (
           <button
             key={opt.id}
+            type="button"
+            aria-pressed={isSelected}
             onClick={() => onSelect(opt.id)}
             className={cn(
-              'px-3.5 py-1.5 rounded-full text-xs font-medium transition-all select-none',
+              'px-3.5 py-1.5 rounded-full text-xs font-medium transition-all select-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold',
               isSelected
                 ? 'bg-navy text-white shadow-subtle'
                 : 'bg-slate-100 text-slate-700 hover:bg-slate-200 border border-slate-200'

@@ -2,12 +2,16 @@
 
 import React, { createContext, useContext, useEffect, useState, useCallback, useRef } from 'react';
 import { useRouter, usePathname } from 'next/navigation';
-import { AuthUser, fetchCurrentUser, logoutUser } from '@/lib/auth';
+import { AuthUser, fetchCurrentUserSession, logoutUser } from '@/lib/auth';
 import { fetchSystemHealth, SystemHealth } from '@/lib/api';
+import { backendAvailabilityCoordinator } from '@/lib/availability/backendAvailability';
+
+export type AdminAuthStatus = 'loading' | 'authenticated' | 'unauthenticated' | 'unavailable';
 
 interface AdminAuthContextValue {
   user: AuthUser | null;
   loading: boolean;
+  authStatus?: AdminAuthStatus;
   error: string | null;
   systemHealth: SystemHealth | null;
   refreshUser: () => Promise<void>;
@@ -25,24 +29,56 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
   const [user, setUser] = useState<AuthUser | null>(null);
   const [loading, setLoading] = useState(true);
+  const [authStatus, setAuthStatus] = useState<AdminAuthStatus>('loading');
   const [error, setError] = useState<string | null>(null);
   const [systemHealth, setSystemHealth] = useState<SystemHealth | null>(null);
   const initializedRef = useRef(false);
+  const isMountedRef = useRef(true);
 
-  const refreshUser = useCallback(async () => {
-    try {
-      setError(null);
-      const currentUser = await fetchCurrentUser();
-      setUser(currentUser);
-    } catch {
-      setError('Unable to authenticate administrative session.');
-      setUser(null);
-    }
+  useEffect(() => {
+    isMountedRef.current = true;
+    const releaseConsumer = backendAvailabilityCoordinator.acquireConsumer();
+    return () => {
+      isMountedRef.current = false;
+      releaseConsumer();
+    };
   }, []);
 
   const refreshHealth = useCallback(async () => {
     const health = await fetchSystemHealth();
-    setSystemHealth(health);
+    if (isMountedRef.current) {
+      setSystemHealth(health);
+    }
+  }, []);
+
+  const refreshUser = useCallback(async () => {
+    try {
+      setError(null);
+      const sessionResult = await fetchCurrentUserSession();
+      if (!isMountedRef.current) return;
+
+      if (sessionResult.status === 'authenticated') {
+        setUser(sessionResult.user);
+        setAuthStatus('authenticated');
+        return;
+      }
+
+      if (sessionResult.status === 'unauthenticated') {
+        setUser(null);
+        setAuthStatus('unauthenticated');
+        return;
+      }
+
+      // Cold start / gateway unavailability must NOT overwrite a verified user with null -> /admin/login
+      setAuthStatus('unavailable');
+      setError(sessionResult.reason);
+      void backendAvailabilityCoordinator.ensureReady();
+    } catch {
+      if (!isMountedRef.current) return;
+      setAuthStatus('unavailable');
+      setError('Unable to reach authentication service while server is warming up.');
+      void backendAvailabilityCoordinator.ensureReady();
+    }
   }, []);
 
   // Initial load on mount
@@ -51,29 +87,48 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     async function initialize() {
       try {
-        const [currentUser, health] = await Promise.all([
-          fetchCurrentUser(),
+        const [sessionResult, health] = await Promise.all([
+          fetchCurrentUserSession(),
           fetchSystemHealth(),
         ]);
 
         if (!isMounted) return;
 
-        setUser(currentUser);
         setSystemHealth(health);
+
+        if (sessionResult.status === 'authenticated') {
+          setUser(sessionResult.user);
+          setAuthStatus('authenticated');
+          setLoading(false);
+          initializedRef.current = true;
+          return;
+        }
+
+        if (sessionResult.status === 'unauthenticated') {
+          setUser(null);
+          setAuthStatus('unauthenticated');
+          setLoading(false);
+          initializedRef.current = true;
+
+          if (pathname !== '/admin/login') {
+            router.replace('/admin/login');
+          }
+          return;
+        }
+
+        // Backend unavailable / cold-starting: keep guard in recovery state without forced redirect to /admin/login
+        setAuthStatus('unavailable');
+        setError(sessionResult.reason);
         setLoading(false);
         initializedRef.current = true;
-
-        if (!currentUser && pathname !== '/admin/login') {
-          router.replace('/admin/login');
-        }
+        void backendAvailabilityCoordinator.ensureReady();
       } catch {
         if (!isMounted) return;
-        setUser(null);
+        setAuthStatus('unavailable');
+        setError('Unable to reach authentication service while server is warming up.');
         setLoading(false);
         initializedRef.current = true;
-        if (pathname !== '/admin/login') {
-          router.replace('/admin/login');
-        }
+        void backendAvailabilityCoordinator.ensureReady();
       }
     }
 
@@ -85,19 +140,80 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  // Protect routes on subsequent pathname changes without flashing loading state
+  // Track availability transitions globally across initial outages AND mid-session outages:
+  // whenever availability becomes degraded, mark health degraded so UI doesn't display stale healthy telemetry;
+  // whenever availability transitions back to 'ready', unconditionally revalidate /api/auth/me & /api/health
+  // so revoked or expired administrators cannot retain access via cached frontend state.
+  useEffect(() => {
+    let previousStatus = backendAvailabilityCoordinator.getState().status;
+
+    const unsubscribe = backendAvailabilityCoordinator.subscribe(
+      (availability) => {
+        if (
+          availability.status === 'unavailable' ||
+          availability.status === 'timed_out'
+        ) {
+          setSystemHealth((prev) =>
+            prev ? { ...prev, ready: false, status: 'unavailable', database: 'disconnected' } : prev
+          );
+        }
+
+        const transitionedToReady =
+          availability.status === 'ready' &&
+          (previousStatus === 'checking' ||
+            previousStatus === 'unavailable' ||
+            previousStatus === 'timed_out');
+        previousStatus = availability.status;
+
+        if (transitionedToReady) {
+          void (async () => {
+            const [sessionResult, health] = await Promise.all([
+              fetchCurrentUserSession(),
+              fetchSystemHealth(),
+            ]);
+            if (!isMountedRef.current) return;
+
+            if (health) {
+              setSystemHealth(health);
+            }
+
+            if (sessionResult.status === 'authenticated') {
+              setUser(sessionResult.user);
+              setAuthStatus('authenticated');
+              setError(null);
+            } else if (sessionResult.status === 'unauthenticated') {
+              setUser(null);
+              setAuthStatus('unauthenticated');
+              setError(null);
+              if (pathname !== '/admin/login') {
+                router.replace('/admin/login');
+              }
+            }
+          })();
+        }
+      },
+      { passive: true }
+    );
+
+    return () => {
+      unsubscribe();
+    };
+  }, [pathname, router]);
+
+  // Protect routes on subsequent pathname changes ONLY when confirmed unauthenticated
   useEffect(() => {
     if (!initializedRef.current || loading) return;
 
-    if (!user && pathname !== '/admin/login') {
+    if (authStatus === 'unauthenticated' && !user && pathname !== '/admin/login') {
       router.replace('/admin/login');
     }
-  }, [pathname, user, loading, router]);
+  }, [pathname, user, authStatus, loading, router]);
 
   const logout = useCallback(async () => {
     setLoading(true);
     await logoutUser();
     setUser(null);
+    setAuthStatus('unauthenticated');
     setLoading(false);
     router.replace('/admin/login');
   }, [router]);
@@ -124,6 +240,7 @@ export const AdminAuthProvider: React.FC<{ children: React.ReactNode }> = ({ chi
       value={{
         user,
         loading,
+        authStatus,
         error,
         systemHealth,
         refreshUser,

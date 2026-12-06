@@ -4,6 +4,7 @@ import React from 'react';
 import Image from 'next/image';
 import { usePathname } from 'next/navigation';
 import { companyConfig } from '@/lib/config/company';
+import { useSiteSettings } from '@/contexts/SiteSettingsContext';
 import { trackWhatsAppClick } from '@/lib/analytics';
 import { useReducedMotion } from '@/hooks/useReducedMotion';
 import { cn } from '@/lib/utils';
@@ -15,15 +16,28 @@ import { cn } from '@/lib/utils';
 export const FloatingWhatsAppButton: React.FC = () => {
   const pathname = usePathname();
   const shouldReduceMotion = useReducedMotion();
+  const siteSettings = useSiteSettings();
 
   if (pathname === '/admin' || pathname?.startsWith('/admin/')) {
     return null;
   }
 
+  const hasLoadedSettings = siteSettings !== null;
+  if (hasLoadedSettings && !siteSettings.whatsappNumber?.trim()) {
+    return null;
+  }
+
+  const digits = (siteSettings?.whatsappNumber || '').replace(/[^0-9]/g, '');
+  const resolvedWhatsAppHref = digits
+    ? `https://wa.me/${digits.length === 10 ? `91${digits}` : digits}?text=${encodeURIComponent(
+        `Hello ${siteSettings?.siteName || companyConfig.name}`
+      )}`
+    : companyConfig.whatsapp.url;
+
   return (
     <div className="fixed bottom-4 right-4 sm:bottom-6 sm:right-6 z-30 print:hidden">
       <a
-        href={companyConfig.whatsapp.url}
+        href={resolvedWhatsAppHref}
         target="_blank"
         rel="noopener noreferrer"
         onClick={() => trackWhatsAppClick('floating_button')}

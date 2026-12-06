@@ -36,6 +36,9 @@ export interface ILead extends Document {
   consent: boolean;
   lastContactedAt?: Date;
   closedAt?: Date;
+  isArchived: boolean;
+  archivedAt?: Date;
+  archivedBy?: Types.ObjectId;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -97,6 +100,9 @@ const LeadSchema = new Schema<ILead>(
     consent: { type: Boolean, required: true, default: true },
     lastContactedAt: { type: Date },
     closedAt: { type: Date },
+    isArchived: { type: Boolean, default: false, index: true },
+    archivedAt: { type: Date },
+    archivedBy: { type: Schema.Types.ObjectId, ref: 'User' },
   },
   {
     timestamps: true,

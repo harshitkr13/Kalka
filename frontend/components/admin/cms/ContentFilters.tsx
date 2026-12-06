@@ -8,6 +8,7 @@ export interface ContentFiltersProps {
   onSearchChange: (value: string) => void;
   status: string;
   onStatusChange: (status: string) => void;
+  statusOptions?: { label: string; value: string }[];
   extraFilterLabel?: string;
   extraFilterValue?: string;
   extraFilterOptions?: { label: string; value: string }[];
@@ -20,13 +21,14 @@ export const ContentFilters: React.FC<ContentFiltersProps> = ({
   onSearchChange,
   status,
   onStatusChange,
+  statusOptions: customStatusOptions,
   extraFilterLabel,
   extraFilterValue,
   extraFilterOptions,
   onExtraFilterChange,
   onReset,
 }) => {
-  const statusOptions = [
+  const statusOptions = customStatusOptions || [
     { label: 'All Statuses', value: 'all' },
     { label: 'Published', value: 'published' },
     { label: 'Draft', value: 'draft' },

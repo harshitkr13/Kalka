@@ -1,23 +1,63 @@
 import React from 'react';
 import { companyConfig } from '@/lib/config/company';
+import { getSiteUrl, resolveSiteUrl } from '@/lib/config/site';
+import type { PublicSettingsData } from '@/lib/api/publicContent';
+
+/**
+ * Serializes JSON-LD data safely for embedding inside `<script type="application/ld+json">`,
+ * neutralizing HTML script breakout vectors like `</script>`.
+ */
+export function serializeSafeJsonLd(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
+}
 
 /**
  * Verified Organization and ProfessionalService Structured Data
  */
-export function OrganizationJsonLd() {
-  const schema = {
+export function OrganizationJsonLd(props: { settings?: PublicSettingsData | null }) {
+  const settings = props.settings;
+  const siteName = settings?.siteName || companyConfig.name;
+  const tagline = settings?.siteTagline || companyConfig.tagline;
+  const email = settings?.contactEmail || companyConfig.email;
+  const rawPhones = settings?.contactPhone
+    ? settings.contactPhone
+        .split('/')
+        .map((p) => p.trim())
+        .filter(Boolean)
+    : companyConfig.phones.map((p) => `+91-${p.raw.slice(0, 5)}-${p.raw.slice(5)}`);
+
+  const siteUrl = getSiteUrl();
+  const logoUrl = resolveSiteUrl('/assets/brand/kalka-co-logo.svg');
+  const defaultOgImage = resolveSiteUrl('/assets/social/og-default.jpg');
+  const ogImage = settings?.seoDefaults?.ogImage
+    ? resolveSiteUrl(settings.seoDefaults.ogImage)
+    : defaultOgImage;
+
+  const sameAs = settings?.socialLinks
+    ? Object.values(settings.socialLinks).filter(
+        (val): val is string => typeof val === 'string' && /^https:\/\//i.test(val)
+      )
+    : [];
+
+  const schema: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'ProfessionalService',
-    '@id': 'https://kalka.co/#organization',
-    name: companyConfig.name,
-    legalName: companyConfig.name,
-    url: 'https://kalka.co',
-    logo: 'https://kalka.co/assets/brand/kalka-co-logo.svg',
-    image: 'https://kalka.co/assets/social/og-default.jpg',
+    '@id': `${siteUrl}/#organization`,
+    name: siteName,
+    legalName: siteName,
+    url: siteUrl,
+    logo: logoUrl,
+    image: ogImage,
     description:
+      settings?.siteDescription ||
       'Strategic communications and public relations consultancy helping businesses, brands, organizations, and industry leaders build visibility, strengthen reputation, and create lasting impact.',
-    email: companyConfig.email,
-    telephone: companyConfig.phones.map((p) => `+91-${p.raw.slice(0, 5)}-${p.raw.slice(5)}`),
+    email,
+    telephone: rawPhones,
     address: {
       '@type': 'PostalAddress',
       addressLocality: companyConfig.location.city,
@@ -52,15 +92,19 @@ export function OrganizationJsonLd() {
     ],
   };
 
+  if (sameAs.length > 0) {
+    schema.sameAs = sameAs;
+  }
+
   const websiteSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    '@id': 'https://kalka.co/#website',
-    url: 'https://kalka.co',
-    name: companyConfig.name,
-    description: companyConfig.tagline,
+    '@id': `${siteUrl}/#website`,
+    url: siteUrl,
+    name: siteName,
+    description: tagline,
     publisher: {
-      '@id': 'https://kalka.co/#organization',
+      '@id': `${siteUrl}/#organization`,
     },
   };
 
@@ -68,11 +112,11 @@ export function OrganizationJsonLd() {
     <>
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+        dangerouslySetInnerHTML={{ __html: serializeSafeJsonLd(schema) }}
       />
       <script
         type="application/ld+json"
-        dangerouslySetInnerHTML={{ __html: JSON.stringify(websiteSchema) }}
+        dangerouslySetInnerHTML={{ __html: serializeSafeJsonLd(websiteSchema) }}
       />
     </>
   );
@@ -115,16 +159,16 @@ export function ArticleJsonLd({
       name: 'Kalka Co. Media Consultancy',
       logo: {
         '@type': 'ImageObject',
-        url: 'https://kalka.co/assets/brand/kalka-co-logo.svg',
+        url: resolveSiteUrl('/assets/brand/kalka-co-logo.svg'),
       },
     },
-    image: imageUrl || 'https://kalka.co/assets/social/og-default.jpg',
+    image: imageUrl ? resolveSiteUrl(imageUrl) : resolveSiteUrl('/assets/social/og-default.jpg'),
   };
 
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+      dangerouslySetInnerHTML={{ __html: serializeSafeJsonLd(schema) }}
     />
   );
 }
@@ -145,6 +189,7 @@ export function JobPostingJsonLd({
   employmentType?: string;
   location?: string;
 }) {
+  const siteUrl = getSiteUrl();
   const schema = {
     '@context': 'https://schema.org',
     '@type': 'JobPosting',
@@ -155,8 +200,8 @@ export function JobPostingJsonLd({
     hiringOrganization: {
       '@type': 'Organization',
       name: 'Kalka Co. Media Consultancy',
-      sameAs: 'https://kalka.co',
-      logo: 'https://kalka.co/assets/brand/kalka-co-logo.svg',
+      sameAs: siteUrl,
+      logo: resolveSiteUrl('/assets/brand/kalka-co-logo.svg'),
     },
     jobLocation: {
       '@type': 'Place',
@@ -171,7 +216,7 @@ export function JobPostingJsonLd({
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+      dangerouslySetInnerHTML={{ __html: serializeSafeJsonLd(schema) }}
     />
   );
 }
@@ -198,7 +243,7 @@ export function BreadcrumbJsonLd({
   return (
     <script
       type="application/ld+json"
-      dangerouslySetInnerHTML={{ __html: JSON.stringify(schema) }}
+      dangerouslySetInnerHTML={{ __html: serializeSafeJsonLd(schema) }}
     />
   );
 }

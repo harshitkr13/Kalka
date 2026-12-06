@@ -4,7 +4,19 @@ import { Industry } from '../../models/Industry';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
+import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
 import { paginationQuerySchema, createIndustrySchema, updateIndustrySchema } from './admin.validation';
+import { withMediaReferenceLease } from '../../services/media/mediaUsage.service';
+
+const ALLOWED_INDUSTRY_SORT_FIELDS = [
+  'createdAt',
+  'updatedAt',
+  'name',
+  'slug',
+  'displayOrder',
+  'status',
+  'featured',
+] as const;
 
 export async function listIndustries(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -15,13 +27,13 @@ export async function listIndustries(req: Request, res: Response, next: NextFunc
       filter.status = query.status;
     }
 
-    if (query.search) {
-      const searchRegex = new RegExp(query.search.trim(), 'i');
+    const searchRegex = buildSafeSearchRegex(query.search, 'search');
+    if (searchRegex) {
       filter.$or = [{ name: searchRegex }, { slug: searchRegex }, { description: searchRegex }];
     }
 
     const skip = (query.page - 1) * query.limit;
-    const sortField = query.sort || 'createdAt';
+    const sortField = resolveAllowedSortField(query.sort, ALLOWED_INDUSTRY_SORT_FIELDS, 'createdAt');
     const sortOrder = query.order === 'asc' ? 1 : -1;
 
     const [industries, total] = await Promise.all([
@@ -77,10 +89,12 @@ export async function createIndustry(req: Request, res: Response, next: NextFunc
       throw new AppError(`An industry with slug '${body.slug}' already exists`, 409, 'DUPLICATE_SLUG');
     }
 
-    const newIndustry = await Industry.create({
-      ...body,
-      slug: body.slug.toLowerCase(),
-    });
+    const newIndustry = await withMediaReferenceLease([body.heroImage], () =>
+      Industry.create({
+        ...body,
+        slug: body.slug.toLowerCase(),
+      })
+    );
 
     sendSuccess(res, newIndustry, 'Industry created successfully', 201);
   } catch (error) {
@@ -115,8 +129,10 @@ export async function updateIndustry(req: Request, res: Response, next: NextFunc
       industry.slug = body.slug.toLowerCase();
     }
 
-    Object.assign(industry, body);
-    await industry.save();
+    await withMediaReferenceLease([body.heroImage ?? industry.heroImage], async () => {
+      Object.assign(industry, body);
+      await industry.save();
+    });
 
     sendSuccess(res, industry, 'Industry updated successfully');
   } catch (error) {

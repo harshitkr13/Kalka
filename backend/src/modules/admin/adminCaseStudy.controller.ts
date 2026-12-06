@@ -4,7 +4,21 @@ import { CaseStudy } from '../../models/CaseStudy';
 import { sendSuccess } from '../../utils/apiResponse';
 import { AppError } from '../../utils/appError';
 import { hasPermission } from '../auth/permissions';
+import { buildSafeSearchRegex, resolveAllowedSortField } from '../../utils/querySafety';
 import { paginationQuerySchema, createCaseStudySchema, updateCaseStudySchema } from './admin.validation';
+import { withMediaReferenceLease } from '../../services/media/mediaUsage.service';
+
+const ALLOWED_CASE_STUDY_SORT_FIELDS = [
+  'createdAt',
+  'updatedAt',
+  'title',
+  'slug',
+  'clientName',
+  'industry',
+  'displayOrder',
+  'status',
+  'featured',
+] as const;
 
 export async function listCaseStudies(req: Request, res: Response, next: NextFunction): Promise<void> {
   try {
@@ -19,8 +33,8 @@ export async function listCaseStudies(req: Request, res: Response, next: NextFun
       filter.industry = query.industry;
     }
 
-    if (query.search) {
-      const searchRegex = new RegExp(query.search.trim(), 'i');
+    const searchRegex = buildSafeSearchRegex(query.search, 'search');
+    if (searchRegex) {
       filter.$or = [
         { title: searchRegex },
         { slug: searchRegex },
@@ -30,7 +44,7 @@ export async function listCaseStudies(req: Request, res: Response, next: NextFun
     }
 
     const skip = (query.page - 1) * query.limit;
-    const sortField = query.sort || 'createdAt';
+    const sortField = resolveAllowedSortField(query.sort, ALLOWED_CASE_STUDY_SORT_FIELDS, 'createdAt');
     const sortOrder = query.order === 'asc' ? 1 : -1;
 
     const [caseStudies, total] = await Promise.all([
@@ -86,10 +100,13 @@ export async function createCaseStudy(req: Request, res: Response, next: NextFun
       throw new AppError(`A case study with slug '${body.slug}' already exists`, 409, 'DUPLICATE_SLUG');
     }
 
-    const newCaseStudy = await CaseStudy.create({
-      ...body,
-      slug: body.slug.toLowerCase(),
-    });
+    const mediaRefs = [body.coverImage, ...(body.gallery || [])];
+    const newCaseStudy = await withMediaReferenceLease(mediaRefs, () =>
+      CaseStudy.create({
+        ...body,
+        slug: body.slug.toLowerCase(),
+      })
+    );
 
     sendSuccess(res, newCaseStudy, 'Case study created successfully', 201);
   } catch (error) {
@@ -124,8 +141,14 @@ export async function updateCaseStudy(req: Request, res: Response, next: NextFun
       caseStudy.slug = body.slug.toLowerCase();
     }
 
-    Object.assign(caseStudy, body);
-    await caseStudy.save();
+    const mediaRefs = [
+      body.coverImage ?? caseStudy.coverImage,
+      ...(body.gallery ?? caseStudy.gallery ?? []),
+    ];
+    await withMediaReferenceLease(mediaRefs, async () => {
+      Object.assign(caseStudy, body);
+      await caseStudy.save();
+    });
 
     sendSuccess(res, caseStudy, 'Case study updated successfully');
   } catch (error) {

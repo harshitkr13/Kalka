@@ -6,6 +6,7 @@ import Link from 'next/link';
 import { FormField } from './FormField';
 import { SlugField } from './SlugField';
 import { PublishControls } from './PublishControls';
+import { MediaSelectorField } from '../media/MediaSelectorField';
 import { fetchAdminList } from '@/lib/api/adminCms';
 
 export interface AuthorInfo {
@@ -19,6 +20,8 @@ export interface BlogFormData {
   slug: string;
   subtitle: string;
   excerpt: string;
+  pullQuote?: string;
+  coverImage?: string;
   content: string;
   author: AuthorInfo;
   category: string;
@@ -56,6 +59,8 @@ export const BlogForm: React.FC<BlogFormProps> = ({
     slug: initialData?.slug || '',
     subtitle: initialData?.subtitle || '',
     excerpt: initialData?.excerpt || '',
+    pullQuote: initialData?.pullQuote || '',
+    coverImage: initialData?.coverImage || '',
     content: initialData?.content || '',
     author: {
       name: initialData?.author?.name || 'Kalka Co. Editorial Board',
@@ -101,6 +106,8 @@ export const BlogForm: React.FC<BlogFormProps> = ({
         slug: initialData.slug || '',
         subtitle: initialData.subtitle || '',
         excerpt: initialData.excerpt || '',
+        pullQuote: initialData.pullQuote || '',
+        coverImage: initialData.coverImage || '',
         content: initialData.content || '',
         author: {
           name: initialData.author?.name || 'Kalka Co. Editorial Board',
@@ -313,6 +320,29 @@ export const BlogForm: React.FC<BlogFormProps> = ({
             className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500/50 resize-none"
           />
         </FormField>
+
+        <FormField
+          label="Editorial Pull Quote (Optional)"
+          description="Highlighted executive quote callout rendered above the article body (max 500 characters)."
+        >
+          <input
+            type="text"
+            maxLength={500}
+            value={formData.pullQuote || ''}
+            onChange={(e) => updateField('pullQuote', e.target.value)}
+            placeholder="e.g. Silence during acute scrutiny is never perceived as neutrality..."
+            className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500/50"
+          />
+        </FormField>
+
+        <MediaSelectorField
+          label="Cover Image Reference"
+          value={formData.coverImage || ''}
+          onChange={(val) => updateField('coverImage', val)}
+          defaultCategory="insights"
+          placeholder="/assets/... or https://res.cloudinary.com/..."
+          description="Optional editorial cover visual for article headers and OpenGraph sharing."
+        />
       </div>
 
       {/* Section 2: Full Article Body */}

@@ -3,19 +3,23 @@ import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { SectionHeader } from '@/components/editorial/SectionHeader';
 import { ServiceCard } from '@/components/cards/ServiceCard';
-import { servicesData } from '@/lib/content/services';
+import { EmptyState } from '@/components/ui/EmptyState';
+import { CmsUnavailableState } from '@/components/ui/CmsUnavailableState';
+import { getPublicServicesState } from '@/lib/api/publicContent';
 import { FinalCta } from '@/sections/home/FinalCta';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Advisory Practices & Services | Kalka Co. Media Consultancy',
-  description: 'Explore the 9 core strategic communications, media relations, and reputation management practices of Kalka Co.',
+  description: 'Explore the core strategic communications, media relations, and reputation management practices of Kalka Co.',
   alternates: {
     canonical: '/services',
   },
   openGraph: {
     title: 'Advisory Practices & Services | Kalka Co. Media Consultancy',
-    description: 'Explore the 9 core strategic communications, media relations, and reputation management practices of Kalka Co.',
-    url: 'https://kalka.co/services',
+    description: 'Explore the core strategic communications, media relations, and reputation management practices of Kalka Co.',
+    url: '/services',
     siteName: 'Kalka Co. Media Consultancy',
     type: 'website',
     images: ['/assets/social/og-default.jpg'],
@@ -23,12 +27,14 @@ export const metadata: Metadata = {
   twitter: {
     card: 'summary_large_image',
     title: 'Advisory Practices & Services | Kalka Co. Media Consultancy',
-    description: 'Explore the 9 core strategic communications, media relations, and reputation management practices of Kalka Co.',
+    description: 'Explore the core strategic communications, media relations, and reputation management practices of Kalka Co.',
     images: ['/assets/social/og-default.jpg'],
   },
 };
 
-export default function ServicesPage() {
+export default async function ServicesPage() {
+  const result = await getPublicServicesState();
+
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col justify-between">
       <Navbar />
@@ -52,23 +58,35 @@ export default function ServicesPage() {
           <div className="max-w-container mx-auto px-4 sm:px-6 lg:px-8">
             <SectionHeader
               overline="Practice Portfolio"
-              title="Nine Core Practices Engineered for Institutional Impact"
+              title="Advisory Practices Engineered for Institutional Impact"
               description="From proactive media authority to 24/7 crisis response, our integrated practices ensure strategic message discipline across every channel."
             />
 
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {servicesData.map((service) => (
-                <ServiceCard
-                  key={service.slug}
-                  title={service.name}
-                  category={service.category}
-                  description={service.shortDescription}
-                  capabilities={service.capabilities}
-                  badge={service.badge}
-                  href={`/services/${service.slug}`}
-                />
-              ))}
-            </div>
+            {result.status === 'unavailable' ? (
+              <CmsUnavailableState
+                title="Advisory Practices Temporarily Unavailable"
+                description="We are unable to retrieve published advisory practices right now. Please refresh in a moment or contact our counsel desk directly."
+              />
+            ) : result.data.length === 0 ? (
+              <EmptyState
+                title="Advisory Practices Coming Soon"
+                description="Published strategic communications practice details are currently being updated in the advisory catalog."
+              />
+            ) : (
+              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
+                {result.data.map((service) => (
+                  <ServiceCard
+                    key={service.slug}
+                    title={service.name}
+                    category={service.category}
+                    description={service.shortDescription}
+                    capabilities={service.capabilities}
+                    badge={service.badge}
+                    href={`/services/${service.slug}`}
+                  />
+                ))}
+              </div>
+            )}
           </div>
         </section>
 

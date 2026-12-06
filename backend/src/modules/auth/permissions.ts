@@ -4,23 +4,57 @@ export type Permission =
   | 'content:view'
   | 'content:edit'
   | 'content:publish'
+  | 'news:view'
+  | 'news:manage'
+  | 'news:publish'
+  | 'media:view'
+  | 'media:upload'
+  | 'media:manage'
+  | 'media:delete'
   | 'leads:view'
   | 'leads:manage'
+  | 'leads:delete'
   | 'careers:view'
   | 'careers:manage'
-  | 'users:manage'
-  | 'settings:manage';
+  | 'applications:view'
+  | 'applications:manage'
+  | 'applications:download'
+  | 'applications:archive'
+  | 'applications:delete'
+  | 'settings:view'
+  | 'settings:manage'
+  | 'offices:view'
+  | 'offices:manage'
+  | 'users:view'
+  | 'users:manage';
 
 export const ALL_PERMISSIONS: Permission[] = [
   'content:view',
   'content:edit',
   'content:publish',
+  'news:view',
+  'news:manage',
+  'news:publish',
+  'media:view',
+  'media:upload',
+  'media:manage',
+  'media:delete',
   'leads:view',
   'leads:manage',
+  'leads:delete',
   'careers:view',
   'careers:manage',
-  'users:manage',
+  'applications:view',
+  'applications:manage',
+  'applications:download',
+  'applications:archive',
+  'applications:delete',
+  'settings:view',
   'settings:manage',
+  'offices:view',
+  'offices:manage',
+  'users:view',
+  'users:manage',
 ];
 
 export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
@@ -28,23 +62,50 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
     'content:view',
     'content:edit',
     'content:publish',
+    'news:view',
+    'news:manage',
+    'news:publish',
+    'media:view',
+    'media:upload',
+    'media:manage',
+    'media:delete',
     'leads:view',
     'leads:manage',
+    'leads:delete',
     'careers:view',
     'careers:manage',
-    'users:manage',
+    'applications:view',
+    'applications:manage',
+    'applications:download',
+    'applications:archive',
+    'applications:delete',
+    'settings:view',
     'settings:manage',
+    'offices:view',
+    'offices:manage',
+    'users:view',
+    'users:manage',
   ],
   CONTENT_MANAGER: [
     'content:view',
     'content:edit',
     'content:publish',
+    'news:view',
+    'news:manage',
+    'news:publish',
+    'media:view',
+    'media:upload',
+    'media:manage',
     'careers:view',
     'leads:view',
   ],
   EDITOR: [
     'content:view',
     'content:edit',
+    'news:view',
+    'news:manage',
+    'media:view',
+    'media:upload',
     'careers:view',
   ],
   LEAD_MANAGER: [
@@ -54,6 +115,10 @@ export const ROLE_PERMISSIONS: Record<UserRole, Permission[]> = {
   HR_MANAGER: [
     'careers:view',
     'careers:manage',
+    'applications:view',
+    'applications:manage',
+    'applications:download',
+    'applications:archive',
   ],
 };
 

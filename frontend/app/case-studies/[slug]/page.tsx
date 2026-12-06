@@ -4,8 +4,10 @@ import Image from 'next/image';
 import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
+import { CmsUnavailableState } from '@/components/ui/CmsUnavailableState';
 import { FinalCta } from '@/sections/home/FinalCta';
-import { getPublicCaseStudyBySlug } from '@/lib/api/publicContent';
+import { getPublicCaseStudyBySlugState } from '@/lib/api/publicContent';
+import { resolveSiteUrl } from '@/lib/config/site';
 
 export const dynamic = 'force-dynamic';
 export const dynamicParams = true;
@@ -17,8 +19,10 @@ interface Props {
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const { slug } = await params;
-  const study = await getPublicCaseStudyBySlug(slug);
-  if (!study) return { title: 'Case Study Not Found | Kalka Co.' };
+  const lookup = await getPublicCaseStudyBySlugState(slug);
+  if (lookup.status === 'not_found') return { title: 'Case Study Not Found | Kalka Co.' };
+  if (lookup.status === 'unavailable') return { title: 'Case Study Temporarily Unavailable | Kalka Co.' };
+  const study = lookup.data;
 
   const canonicalUrl = `/case-studies/${slug}`;
   const imageUrl = study.coverImage?.trim() || '/assets/case-studies/default-cover.webp';
@@ -32,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     openGraph: {
       title: `${study.title} — Case Study | Kalka Co.`,
       description: study.summary,
-      url: `https://kalka.co${canonicalUrl}`,
+      url: resolveSiteUrl(canonicalUrl),
       images: [
         {
           url: imageUrl,
@@ -52,11 +56,30 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function CaseStudyDetailPage({ params }: Props) {
   const { slug } = await params;
-  const study = await getPublicCaseStudyBySlug(slug);
+  const lookup = await getPublicCaseStudyBySlugState(slug);
 
-  if (!study) {
+  if (lookup.status === 'not_found') {
     notFound();
   }
+
+  if (lookup.status === 'unavailable') {
+    return (
+      <div className="min-h-screen bg-slate-50 text-slate-900 flex flex-col justify-between">
+        <Navbar />
+        <main id="main-content" className="flex-1 flex items-center justify-center py-20 px-4">
+          <CmsUnavailableState
+            title="Case Study Temporarily Unavailable"
+            description="We are unable to retrieve this engagement dossier right now. Please refresh shortly."
+            backHref="/case-studies"
+            backLabel="Return to Case Studies"
+          />
+        </main>
+        <Footer />
+      </div>
+    );
+  }
+
+  const study = lookup.data;
 
   const isExternalImage = study.coverImage?.startsWith('http://') || study.coverImage?.startsWith('https://');
 

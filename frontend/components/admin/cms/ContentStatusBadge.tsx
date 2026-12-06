@@ -22,6 +22,11 @@ export const ContentStatusBadge: React.FC<ContentStatusBadgeProps> = ({
       dot: 'bg-amber-400',
       label: 'Draft',
     },
+    closed: {
+      bg: 'bg-rose-500/10 text-rose-300 border-rose-500/20',
+      dot: 'bg-rose-400',
+      label: 'Closed',
+    },
     archived: {
       bg: 'bg-slate-800 text-slate-400 border-slate-700',
       dot: 'bg-slate-500',

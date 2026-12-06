@@ -7,6 +7,8 @@ import { authService } from '../src/modules/auth/auth.service';
 import { generateOAuthState } from '../src/modules/auth/oauthState';
 import { hasPermission, getRolePermissions } from '../src/modules/auth/permissions';
 import { env } from '../src/config/env';
+import { AppError } from '../src/utils/appError';
+import { createAuthenticatedSession } from './helpers/sessionTestHelper';
 
 describe('Google OAuth & Authentication Module', () => {
   beforeEach(() => {
@@ -69,12 +71,18 @@ describe('Google OAuth & Authentication Module', () => {
 
     it('should accept matching nonce and proceed past state validation, then clear nonce cookie', async () => {
       const { state, nonce } = generateOAuthState(env.SESSION_SECRET);
-      // Code is mock so Google exchange fails with auth_failed, but state verification passes!
+      const exchangeSpy = vi
+        .spyOn(authService, 'exchangeCodeForGoogleProfile')
+        .mockRejectedValue(
+          new AppError('Failed to exchange authorization code with Google', 401, 'OAUTH_EXCHANGE_FAILED')
+        );
+
       const res = await request(app)
         .get(`/api/auth/google/callback?code=mock_code&state=${state}`)
         .set('Cookie', [`kalka.oauth_nonce=${nonce}`]);
       expect(res.status).toBe(302);
-      // Fails at auth exchange (mock_code), NOT invalid_state
+      expect(exchangeSpy).toHaveBeenCalledWith('mock_code');
+      // Fails at auth exchange (mocked Google rejection), NOT invalid_state
       expect(res.headers.location).toContain('/admin/login?error=auth_failed');
 
       // Verify kalka.oauth_nonce cookie is cleared
@@ -159,23 +167,180 @@ describe('Google OAuth & Authentication Module', () => {
     });
   });
 
-  describe('POST /api/auth/logout (Session Invalidation)', () => {
-    it('should successfully clear session and return success envelope', async () => {
-      const res = await request(app).post('/api/auth/logout');
+  describe('POST /api/auth/logout (Session Invalidation & CSRF)', () => {
+    it('should successfully clear session and return success envelope with trusted Origin', async () => {
+      const res = await request(app)
+        .post('/api/auth/logout')
+        .set('Origin', 'http://localhost:3000');
       expect(res.status).toBe(200);
       expect(res.body.success).toBe(true);
       expect(res.body.data.loggedOut).toBe(true);
       expect(res.headers['set-cookie']).toBeDefined();
     });
+
+    it('should accept trusted Referer when Origin header is omitted', async () => {
+      const res = await request(app)
+        .post('/api/auth/logout')
+        .set('Referer', 'https://kalka-ten.vercel.app/admin');
+      expect(res.status).toBe(200);
+      expect(res.body.data.loggedOut).toBe(true);
+    });
+
+    it('should reject logout when both Origin and Referer headers are missing', async () => {
+      const res = await request(app).post('/api/auth/logout');
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('CSRF_ORIGIN_REQUIRED');
+    });
+
+    it('should reject logout from untrusted Origin, Origin: null, or untrusted Referer with 403', async () => {
+      const untrustedRes = await request(app)
+        .post('/api/auth/logout')
+        .set('Origin', 'https://evil-attacker.vercel.app');
+      expect(untrustedRes.status).toBe(403);
+      expect(untrustedRes.body.error.code).toBe('CORS_ORIGIN_FORBIDDEN');
+
+      const nullRes = await request(app)
+        .post('/api/auth/logout')
+        .set('Origin', 'null');
+      expect(nullRes.status).toBe(403);
+      expect(nullRes.body.error.code).toBe('CORS_ORIGIN_FORBIDDEN');
+
+      const badRefererRes = await request(app)
+        .post('/api/auth/logout')
+        .set('Referer', 'https://evil-attacker.vercel.app/attack');
+      expect(badRefererRes.status).toBe(403);
+      expect(badRefererRes.body.error.code).toBe('CSRF_ORIGIN_INVALID');
+    });
+
+    it('should destroy active session on logout so subsequent /me returns 401', async () => {
+      const { agent } = await createAuthenticatedSession({ role: 'SUPER_ADMIN' });
+
+      const meBefore = await agent.get('/api/auth/me');
+      expect(meBefore.status).toBe(200);
+
+      const logoutRes = await agent
+        .post('/api/auth/logout')
+        .set('Origin', 'https://kalka-ten.vercel.app');
+      expect(logoutRes.status).toBe(200);
+
+      const meAfter = await agent.get('/api/auth/me');
+      expect(meAfter.status).toBe(401);
+    });
+
+    it('should immediately revoke an active session with 403 and clear cookie if email is removed from ADMIN_ALLOWED_EMAILS', async () => {
+      const { agent } = await createAuthenticatedSession({
+        role: 'EDITOR',
+        email: 'editor@kalka.co',
+      });
+
+      const okBefore = await agent.get('/api/auth/me');
+      expect(okBefore.status).toBe(200);
+
+      // Simulate administrator account still active in DB, but removed from ADMIN_ALLOWED_EMAILS
+      vi.spyOn(User, 'findById').mockResolvedValueOnce({
+        _id: '507f1f77bcf86cd799439011',
+        id: '507f1f77bcf86cd799439011',
+        email: 'removed@kalka.co',
+        name: 'Removed Admin',
+        role: 'SUPER_ADMIN',
+        active: true,
+      } as any);
+
+      const revokedRes = await agent.get('/api/admin/users');
+      expect(revokedRes.status).toBe(403);
+      expect(revokedRes.body.error.code).toBe('UNAUTHORIZED_ADMIN');
+      const clearedCookie = (revokedRes.headers['set-cookie'] || []).find((c: string) =>
+        c.includes('kalka.sid=')
+      );
+      expect(clearedCookie).toBeDefined();
+
+      // Session destroyed in store: subsequent call is now unauthenticated
+      const afterRevoke = await agent.get('/api/auth/me');
+      expect(afterRevoke.status).toBe(401);
+      expect(afterRevoke.body.error.code).toBe('UNAUTHORIZED');
+    });
+
+    it('should accept case-normalized allowlisted email in active session middleware', async () => {
+      const { agent } = await createAuthenticatedSession({
+        role: 'EDITOR',
+        email: 'ADMIN@KALKA.CO',
+      });
+      const res = await agent.get('/api/auth/me');
+      expect(res.status).toBe(200);
+    });
+
+    it('should still reject removed administrator with 403 and clear cookie even if session destroy errors', async () => {
+      const { agent } = await createAuthenticatedSession({
+        role: 'EDITOR',
+        email: 'editor@kalka.co',
+      });
+
+      const storeError = new Error('Simulated store unavailable');
+      vi.spyOn(User, 'findById').mockResolvedValueOnce({
+        _id: '507f1f77bcf86cd799439011',
+        id: '507f1f77bcf86cd799439011',
+        email: 'removed@kalka.co',
+        name: 'Removed Admin',
+        role: 'EDITOR',
+        active: true,
+      } as any);
+
+      // Inject failing destroy via express-session store mock on MemoryStore.prototype.destroy
+      const { MemoryStore } = await import('express-session');
+      const destroySpy = vi
+        .spyOn(MemoryStore.prototype, 'destroy')
+        .mockImplementationOnce((_sid, cb) => cb?.(storeError));
+
+      const res = await agent.get('/api/auth/me');
+      expect(destroySpy).toHaveBeenCalled();
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('UNAUTHORIZED_ADMIN');
+      const clearedCookie = (res.headers['set-cookie'] || []).find((c: string) =>
+        c.includes('kalka.sid=')
+      );
+      expect(clearedCookie).toBeDefined();
+    });
+
+    it('should time out stalled session store destroy cleanly and still return 403 with cleared cookie', async () => {
+      const { agent } = await createAuthenticatedSession({
+        role: 'EDITOR',
+        email: 'editor@kalka.co',
+      });
+
+      vi.spyOn(User, 'findById').mockResolvedValueOnce({
+        _id: '507f1f77bcf86cd799439011',
+        id: '507f1f77bcf86cd799439011',
+        email: 'removed@kalka.co',
+        name: 'Removed Admin',
+        role: 'EDITOR',
+        active: true,
+      } as any);
+
+      const { MemoryStore } = await import('express-session');
+      let lateCallback: ((err?: unknown) => void) | undefined;
+      const stalledDestroySpy = vi
+        .spyOn(MemoryStore.prototype, 'destroy')
+        .mockImplementationOnce((_sid, cb) => {
+          lateCallback = cb; // deliberately never invokes callback promptly
+        });
+
+      const res = await agent.get('/api/auth/me');
+      expect(stalledDestroySpy).toHaveBeenCalled();
+      expect(res.status).toBe(403);
+      expect(res.body.error.code).toBe('UNAUTHORIZED_ADMIN');
+      // Invoking late callback afterward must remain a safe no-op
+      expect(() => lateCallback?.(null)).not.toThrow();
+    });
   });
 
   describe('RBAC & Permissions Matrix', () => {
-    it('SUPER_ADMIN should hold all permissions', () => {
+    it('SUPER_ADMIN should hold all permissions including leads:delete', () => {
       const permissions = getRolePermissions('SUPER_ADMIN');
       expect(permissions).toContain('content:publish');
       expect(permissions).toContain('users:manage');
       expect(permissions).toContain('settings:manage');
       expect(permissions).toContain('leads:manage');
+      expect(permissions).toContain('leads:delete');
       expect(permissions).toContain('careers:manage');
     });
 
@@ -186,8 +351,10 @@ describe('Google OAuth & Authentication Module', () => {
       expect(hasPermission('EDITOR', 'users:manage')).toBe(false);
     });
 
-    it('LEAD_MANAGER should only have leads permissions', () => {
+    it('LEAD_MANAGER should have leads:view and leads:manage but NOT leads:delete', () => {
+      expect(hasPermission('LEAD_MANAGER', 'leads:view')).toBe(true);
       expect(hasPermission('LEAD_MANAGER', 'leads:manage')).toBe(true);
+      expect(hasPermission('LEAD_MANAGER', 'leads:delete')).toBe(false);
       expect(hasPermission('LEAD_MANAGER', 'content:edit')).toBe(false);
       expect(hasPermission('LEAD_MANAGER', 'users:manage')).toBe(false);
     });

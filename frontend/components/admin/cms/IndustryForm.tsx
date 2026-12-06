@@ -5,11 +5,16 @@ import { Layers, Globe, AlertCircle } from 'lucide-react';
 import { FormField } from './FormField';
 import { SlugField } from './SlugField';
 import { PublishControls } from './PublishControls';
+import { MediaSelectorField } from '../media/MediaSelectorField';
 
 export interface IndustryFormData {
   name: string;
   slug: string;
+  sectorTag?: string;
+  heroExcerpt?: string;
   description: string;
+  keyChallenges?: string[];
+  strategicApproach?: string;
   heroImage: string;
   relatedServices: string[];
   caseStudies: string[];
@@ -38,7 +43,11 @@ export const IndustryForm: React.FC<IndustryFormProps> = ({
   const [formData, setFormData] = useState<IndustryFormData>({
     name: initialData?.name || '',
     slug: initialData?.slug || '',
+    sectorTag: initialData?.sectorTag || '',
+    heroExcerpt: initialData?.heroExcerpt || '',
     description: initialData?.description || '',
+    keyChallenges: initialData?.keyChallenges || [],
+    strategicApproach: initialData?.strategicApproach || '',
     heroImage: initialData?.heroImage || '',
     relatedServices: initialData?.relatedServices || [],
     caseStudies: initialData?.caseStudies || [],
@@ -52,13 +61,18 @@ export const IndustryForm: React.FC<IndustryFormProps> = ({
   const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
   const [formErrors, setFormErrors] = useState<Record<string, string>>({});
   const [serviceInput, setServiceInput] = useState('');
+  const [challengeInput, setChallengeInput] = useState('');
 
   useEffect(() => {
     if (initialData) {
       setFormData({
         name: initialData.name || '',
         slug: initialData.slug || '',
+        sectorTag: initialData.sectorTag || '',
+        heroExcerpt: initialData.heroExcerpt || '',
         description: initialData.description || '',
+        keyChallenges: initialData.keyChallenges || [],
+        strategicApproach: initialData.strategicApproach || '',
         heroImage: initialData.heroImage || '',
         relatedServices: initialData.relatedServices || [],
         caseStudies: initialData.caseStudies || [],
@@ -101,6 +115,28 @@ export const IndustryForm: React.FC<IndustryFormProps> = ({
     setFormData((prev) => ({
       ...prev,
       relatedServices: prev.relatedServices.filter((s) => s !== srv),
+    }));
+    setHasUnsavedChanges(true);
+  };
+
+  const handleAddChallenge = (e: React.KeyboardEvent | React.MouseEvent) => {
+    if ('key' in e && e.key !== 'Enter') return;
+    e.preventDefault();
+    const val = challengeInput.trim();
+    if (val && !(formData.keyChallenges || []).includes(val)) {
+      setFormData((prev) => ({
+        ...prev,
+        keyChallenges: [...(prev.keyChallenges || []), val],
+      }));
+      setChallengeInput('');
+      setHasUnsavedChanges(true);
+    }
+  };
+
+  const handleRemoveChallenge = (challenge: string) => {
+    setFormData((prev) => ({
+      ...prev,
+      keyChallenges: (prev.keyChallenges || []).filter((c) => c !== challenge),
     }));
     setHasUnsavedChanges(true);
   };
@@ -173,6 +209,34 @@ export const IndustryForm: React.FC<IndustryFormProps> = ({
           />
         </div>
 
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+          <FormField
+            label="Sector Tag (Optional)"
+            description="Domain classification pill shown on sector cards and hero badges (e.g. Built Environment)."
+          >
+            <input
+              type="text"
+              value={formData.sectorTag || ''}
+              onChange={(e) => updateField('sectorTag', e.target.value)}
+              placeholder="e.g. Built Environment"
+              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500/50"
+            />
+          </FormField>
+
+          <FormField
+            label="Hero Excerpt (Optional)"
+            description="Concise intro displayed on cards and sector hero banners."
+          >
+            <input
+              type="text"
+              value={formData.heroExcerpt || ''}
+              onChange={(e) => updateField('heroExcerpt', e.target.value)}
+              placeholder="e.g. Strategic communications for residential and commercial developments."
+              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500/50"
+            />
+          </FormField>
+        </div>
+
         <FormField
           label="Sector Strategic Overview"
           required
@@ -188,19 +252,75 @@ export const IndustryForm: React.FC<IndustryFormProps> = ({
           />
         </FormField>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+        <FormField
+          label="Strategic Execution Approach (Optional)"
+          description="Detailed methodology statement rendered under 'The Kalka Approach' on sector pages."
+        >
+          <textarea
+            rows={3}
+            value={formData.strategicApproach || ''}
+            onChange={(e) => updateField('strategicApproach', e.target.value)}
+            placeholder="We craft comprehensive communications strategies anchored in verified milestones..."
+            className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500/50"
+          />
+        </FormField>
+
+        <div className="space-y-3 pt-2">
           <FormField
-            label="Hero Image Reference"
-            description="Asset path or hosted image URL."
+            label="Key Sector Challenges (Optional)"
+            description="Bullet list of regulatory, market, or stakeholder challenges displayed on the sector detail page."
           >
-            <input
-              type="text"
-              value={formData.heroImage}
-              onChange={(e) => updateField('heroImage', e.target.value)}
-              placeholder="/assets/industries/real-estate.webp"
-              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500/50"
-            />
+            <div className="flex gap-2">
+              <input
+                type="text"
+                value={challengeInput}
+                onChange={(e) => setChallengeInput(e.target.value)}
+                onKeyDown={handleAddChallenge}
+                placeholder="Add a key sector challenge (Press Enter to add)"
+                className="flex-1 px-3.5 py-2 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500/50"
+              />
+              <button
+                type="button"
+                onClick={handleAddChallenge}
+                className="px-4 py-2 bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-medium rounded-lg transition-colors"
+              >
+                Add Challenge
+              </button>
+            </div>
           </FormField>
+          {(formData.keyChallenges || []).length > 0 && (
+            <div className="space-y-2">
+              {(formData.keyChallenges || []).map((ch) => (
+                <div
+                  key={ch}
+                  className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-slate-950 border border-slate-800 text-xs text-slate-200"
+                >
+                  <span>{ch}</span>
+                  <button
+                    type="button"
+                    onClick={() => handleRemoveChallenge(ch)}
+                    className="text-slate-400 hover:text-rose-400 transition-colors"
+                    aria-label={`Remove challenge ${ch}`}
+                  >
+                    ×
+                  </button>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 pt-2">
+          <div className="md:col-span-2">
+            <MediaSelectorField
+              label="Hero Image Reference"
+              value={formData.heroImage}
+              onChange={(val) => updateField('heroImage', val)}
+              defaultCategory="industries"
+              placeholder="/assets/industries/real-estate.webp"
+              description="Select or upload a Cloudinary asset, or retain a legacy /assets/ path."
+            />
+          </div>
 
           <FormField
             label="Display Priority"

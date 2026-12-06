@@ -1,11 +1,79 @@
+'use client';
+
 import React from 'react';
 import Link from 'next/link';
 import Image from 'next/image';
 import { MapPin, ExternalLink } from 'lucide-react';
-import { companyConfig, getVerifiedSocialLinks } from '@/lib/config/company';
+import { companyConfig, getVerifiedSocialLinks, SocialLinkItem, SocialPlatform } from '@/lib/config/company';
+import { useSiteSettings } from '@/contexts/SiteSettingsContext';
+import type { PublicSettingsData } from '@/lib/api/publicContent';
 
-export const Footer: React.FC = () => {
-  const verifiedSocialLinks = getVerifiedSocialLinks();
+function resolveSocialLinksFromSettings(settings: PublicSettingsData | null): Array<{
+  platform: SocialPlatform;
+  label: string;
+  url: string;
+}> {
+  if (!settings) {
+    return getVerifiedSocialLinks();
+  }
+  const mapping: Array<{ platform: SocialPlatform; label: string; url?: string }> = [
+    { platform: 'linkedin', label: 'LinkedIn', url: settings.socialLinks?.linkedin },
+    { platform: 'instagram', label: 'Instagram', url: settings.socialLinks?.instagram },
+    { platform: 'x', label: 'X (Twitter)', url: settings.socialLinks?.twitter },
+    { platform: 'facebook', label: 'Facebook', url: settings.socialLinks?.facebook },
+    { platform: 'youtube', label: 'YouTube', url: settings.socialLinks?.youtube },
+  ];
+  return mapping.filter(
+    (entry): entry is { platform: SocialPlatform; label: string; url: string } =>
+      typeof entry.url === 'string' && /^https:\/\//i.test(entry.url)
+  );
+}
+
+export const Footer: React.FC<{ settings?: PublicSettingsData | null }> = ({
+  settings: propSettings,
+}) => {
+  const ctxSettings = useSiteSettings();
+  const resolvedSettings = propSettings !== undefined ? propSettings : ctxSettings;
+  const hasLoadedSettings = resolvedSettings !== null;
+
+  const siteName = resolvedSettings?.siteName || companyConfig.name;
+  const siteTagline = resolvedSettings?.siteTagline || companyConfig.tagline;
+  const siteDescription = hasLoadedSettings
+    ? resolvedSettings.siteDescription?.trim() || null
+    : `${companyConfig.name} is a strategic communications and public relations consultancy focused on helping businesses, brands, organizations and industry leaders build visibility, strengthen reputation and create meaningful engagement through strategic communication, media relations and reputation management.`;
+  const contactEmail = resolvedSettings?.contactEmail || companyConfig.email;
+  const contactEmailHref = `mailto:${contactEmail}`;
+  const locationDisplay = hasLoadedSettings
+    ? resolvedSettings.primaryOffice?.trim() || null
+    : companyConfig.location.display;
+  const businessHoursDisplay = hasLoadedSettings
+    ? resolvedSettings.businessHours?.trim() || null
+    : companyConfig.businessHours;
+
+  const parsedPhones = resolvedSettings?.contactPhone
+    ? resolvedSettings.contactPhone
+        .split('/')
+        .map((p) => p.trim())
+        .filter(Boolean)
+        .map((display) => {
+          const digits = display.replace(/[^0-9+]/g, '');
+          return { display, raw: digits, href: `tel:${digits}` };
+        })
+    : companyConfig.phones;
+
+  const waRaw = hasLoadedSettings
+    ? resolvedSettings.whatsappNumber?.trim() || ''
+    : companyConfig.whatsapp.display;
+  const waDigits = waRaw.replace(/[^0-9]/g, '');
+  const waDisplay = waRaw || null;
+  const waUrl = waDigits
+    ? `https://wa.me/${waDigits.length === 10 ? `91${waDigits}` : waDigits}?text=${encodeURIComponent(
+        `Hello ${siteName}`
+      )}`
+    : null;
+
+  const verifiedSocialLinks: Array<{ platform: SocialLinkItem['platform']; label: string; url: string }> =
+    resolveSocialLinksFromSettings(resolvedSettings);
 
   return (
     <footer className="bg-navy-deep text-slate-300 border-t border-navy-border text-left">
@@ -18,7 +86,7 @@ export const Footer: React.FC = () => {
               <div className="relative w-8 h-8 shrink-0 flex items-center justify-center">
                 <Image
                   src="/assets/brand/kalka-co-logo-white.svg"
-                  alt={companyConfig.name}
+                  alt={siteName}
                   width={32}
                   height={32}
                   className="object-contain"
@@ -31,11 +99,13 @@ export const Footer: React.FC = () => {
             <p className="text-xs uppercase tracking-widest text-gold font-semibold font-mono">
               Media Consultancy • Strategic PR
             </p>
-            <p className="text-xs sm:text-sm text-slate-300 max-w-sm leading-relaxed">
-              {companyConfig.name} is a strategic communications and public relations consultancy focused on helping businesses, brands, organizations and industry leaders build visibility, strengthen reputation and create meaningful engagement through strategic communication, media relations and reputation management.
-            </p>
+            {siteDescription && (
+              <p className="text-xs sm:text-sm text-slate-300 max-w-sm leading-relaxed">
+                {siteDescription}
+              </p>
+            )}
             <p className="text-xs text-gold font-serif italic">
-              {companyConfig.tagline}
+              {siteTagline}
             </p>
 
             {/* Verified Social Media Channels (rendered only when verified URLs are configured) */}
@@ -105,29 +175,33 @@ export const Footer: React.FC = () => {
             </h3>
             <div className="text-xs space-y-5 text-slate-300">
               {/* Location */}
-              <div className="space-y-1">
-                <p className="text-slate-400 text-xs uppercase font-mono">Location</p>
-                <p className="text-white font-medium">{companyConfig.location.display}</p>
-                <a
-                  href={companyConfig.location.mapsUrl}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-1 text-gold hover:underline text-xs mt-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-                >
-                  <MapPin className="w-3 h-3" aria-hidden="true" />
-                  <span>View on Google Maps</span>
-                  <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
-                </a>
-              </div>
+              {locationDisplay && (
+                <div className="space-y-1">
+                  <p className="text-slate-400 text-xs uppercase font-mono">Location</p>
+                  <p className="text-white font-medium">{locationDisplay}</p>
+                  {!hasLoadedSettings && (
+                    <a
+                      href={companyConfig.location.mapsUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="inline-flex items-center gap-1 text-gold hover:underline text-xs mt-0.5 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                    >
+                      <MapPin className="w-3 h-3" aria-hidden="true" />
+                      <span>View on Google Maps</span>
+                      <ExternalLink className="w-2.5 h-2.5" aria-hidden="true" />
+                    </a>
+                  )}
+                </div>
+              )}
 
               {/* Business Enquiries */}
               <div className="space-y-1">
                 <p className="text-slate-400 text-xs uppercase font-mono">Business Enquiries</p>
                 <a
-                  href={companyConfig.emailHref}
+                  href={contactEmailHref}
                   className="text-gold hover:underline font-mono text-xs block lg:whitespace-nowrap break-words rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                 >
-                  {companyConfig.email}
+                  {contactEmail}
                 </a>
               </div>
 
@@ -135,9 +209,9 @@ export const Footer: React.FC = () => {
               <div className="space-y-1.5">
                 <p className="text-slate-400 text-xs uppercase font-mono">Direct Telephones</p>
                 <div className="space-y-1 font-mono">
-                  {companyConfig.phones.map((phone) => (
+                  {parsedPhones.map((phone) => (
                     <a
-                      key={phone.raw}
+                      key={phone.raw || phone.display}
                       href={phone.href}
                       className="flex items-center gap-2 hover:text-gold transition-colors text-xs rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
                     >
@@ -156,38 +230,42 @@ export const Footer: React.FC = () => {
               </div>
 
               {/* WhatsApp Desk */}
-              <div className="space-y-1.5">
-                <p className="text-slate-400 text-xs uppercase font-mono">WhatsApp Desk</p>
-                <a
-                  href={companyConfig.whatsapp.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="inline-flex items-center gap-2 text-gold hover:underline font-mono text-xs rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
-                >
-                  <Image
-                    src="/icons/whatsapp.svg"
-                    alt=""
-                    width={16}
-                    height={16}
-                    aria-hidden="true"
-                    className="w-4 h-4 shrink-0 object-contain"
-                  />
-                  <span>{companyConfig.whatsapp.display}</span>
-                </a>
-              </div>
+              {waUrl && waDisplay && (
+                <div className="space-y-1.5">
+                  <p className="text-slate-400 text-xs uppercase font-mono">WhatsApp Desk</p>
+                  <a
+                    href={waUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-2 text-gold hover:underline font-mono text-xs rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold"
+                  >
+                    <Image
+                      src="/icons/whatsapp.svg"
+                      alt=""
+                      width={16}
+                      height={16}
+                      aria-hidden="true"
+                      className="w-4 h-4 shrink-0 object-contain"
+                    />
+                    <span>{waDisplay}</span>
+                  </a>
+                </div>
+              )}
 
               {/* Business Hours */}
-              <div className="space-y-1">
-                <p className="text-slate-400 text-xs uppercase font-mono">Business Hours</p>
-                <p className="text-slate-300 font-mono">{companyConfig.businessHours}</p>
-              </div>
+              {businessHoursDisplay && (
+                <div className="space-y-1">
+                  <p className="text-slate-400 text-xs uppercase font-mono">Business Hours</p>
+                  <p className="text-slate-300 font-mono">{businessHoursDisplay}</p>
+                </div>
+              )}
             </div>
           </div>
         </div>
 
         {/* Legal & Copyright */}
         <div className="mt-12 pt-8 border-t border-navy-border/60 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-400">
-          <p>© {new Date().getFullYear()} {companyConfig.name}. All rights reserved.</p>
+          <p>© {new Date().getFullYear()} {siteName}. All rights reserved.</p>
           <div className="flex flex-wrap items-center justify-center gap-6">
             <Link href="/privacy-policy" className="hover:text-white transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold">Privacy Policy</Link>
             <Link href="/terms" className="hover:text-white transition-colors rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-gold">Terms of Service</Link>

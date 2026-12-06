@@ -6,8 +6,9 @@ import { Footer } from '@/components/layout/Footer';
 import { SectionHeader } from '@/components/editorial/SectionHeader';
 import { Button } from '@/components/ui/Button';
 import { Briefcase } from 'lucide-react';
+import { CmsUnavailableState } from '@/components/ui/CmsUnavailableState';
 import { FinalCta } from '@/sections/home/FinalCta';
-import { getPublicCaseStudies } from '@/lib/api/publicContent';
+import { getPublicCaseStudiesState } from '@/lib/api/publicContent';
 
 export const dynamic = 'force-dynamic';
 export const revalidate = 0;
@@ -21,7 +22,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Case Studies & Portfolio | Kalka Co. Media Consultancy',
     description: 'Selected strategic communications and media relations engagements by Kalka Co. Media Consultancy.',
-    url: 'https://kalka.co/case-studies',
+    url: '/case-studies',
     siteName: 'Kalka Co. Media Consultancy',
     type: 'website',
     images: ['/assets/social/og-default.jpg'],
@@ -35,7 +36,8 @@ export const metadata: Metadata = {
 };
 
 export default async function CaseStudiesPage() {
-  const caseStudies = await getPublicCaseStudies();
+  const result = await getPublicCaseStudiesState();
+  const caseStudies = result.status === 'ok' ? result.data : [];
 
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col justify-between">
@@ -64,7 +66,12 @@ export default async function CaseStudiesPage() {
               description="Detailed examinations of strategic communications mandates."
             />
 
-            {caseStudies.length > 0 ? (
+            {result.status === 'unavailable' ? (
+              <CmsUnavailableState
+                title="Case Studies Temporarily Unavailable"
+                description="We are unable to retrieve published engagement dossiers right now. Please refresh in a moment or contact our advisory desk."
+              />
+            ) : caseStudies.length > 0 ? (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
                 {caseStudies.map((item, idx) => (
                   <Link

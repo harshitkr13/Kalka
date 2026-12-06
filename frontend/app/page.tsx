@@ -11,6 +11,14 @@ import { IndustriesScroll } from '@/sections/home/IndustriesScroll';
 import { ApproachSection } from '@/sections/home/ApproachSection';
 import { InsightsSection } from '@/sections/home/InsightsSection';
 import { FinalCta } from '@/sections/home/FinalCta';
+import {
+  getPublicClientsState,
+  getPublicIndustriesState,
+  getPublicInsightsState,
+  getPublicServicesState,
+} from '@/lib/api/publicContent';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Kalka Co. Media Consultancy — Strategic Communication. Lasting Impact.',
@@ -20,7 +28,7 @@ export const metadata: Metadata = {
     title: 'Kalka Co. Media Consultancy — Strategic Communication. Lasting Impact.',
     description:
       'Strategic communications and public relations consultancy focused on helping businesses, brands, organizations and industry leaders build visibility, strengthen reputation and create meaningful engagement.',
-    url: 'https://kalka.co',
+    url: '/',
     siteName: 'Kalka Co. Media Consultancy',
   },
   alternates: {
@@ -34,7 +42,15 @@ export const metadata: Metadata = {
   },
 };
 
-export default function HomePage() {
+export default async function HomePage() {
+  // Fetch independent CMS homepage datasets concurrently; each state wrapper handles errors safely
+  const [clientsResult, servicesResult, industriesResult, insightsResult] = await Promise.all([
+    getPublicClientsState(),
+    getPublicServicesState(),
+    getPublicIndustriesState(),
+    getPublicInsightsState({ limit: 12 }),
+  ]);
+
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col">
       {/* Animated Splash / Intro Screen */}
@@ -58,25 +74,25 @@ export default function HomePage() {
         />
 
         {/* 3. Trust / Client Logos */}
-        <TrustSection />
+        <TrustSection clientsResult={clientsResult} />
 
         {/* 4. About Kalka Co. */}
         <AboutTeaser />
 
         {/* 5. Services */}
-        <ServicesGrid />
+        <ServicesGrid servicesResult={servicesResult} />
 
         {/* 6. Why Kalka */}
         <WhyKalka />
 
         {/* 7. Industries */}
-        <IndustriesScroll />
+        <IndustriesScroll industriesResult={industriesResult} />
 
         {/* 8. Approach / Methodology */}
         <ApproachSection />
 
         {/* 9. Insights */}
-        <InsightsSection />
+        <InsightsSection insightsResult={insightsResult} />
 
         {/* 10. Final CTA */}
         <FinalCta />

@@ -73,9 +73,14 @@ export const LogoCloud: React.FC<LogoCloudProps> = ({
   items,
   className,
 }) => {
-  const clients = items && items.length > 0 ? items : associatedClients;
+  // Respect explicit empty array from live CMS; never resurrect unpublished/confidential clients
+  const clients = items !== undefined ? items : associatedClients;
   const shouldReduceMotion = useReducedMotion();
   const [isPaused, setIsPaused] = useState(false);
+
+  if (clients.length === 0) {
+    return null;
+  }
 
   return (
     <div className={cn('py-10 sm:py-12 border-y border-slate-200 bg-slate-50/60 overflow-hidden', className)}>

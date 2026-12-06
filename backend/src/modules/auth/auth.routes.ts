@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import { authController } from './auth.controller';
 import { authenticate } from '../../middleware/auth';
+import { csrfOriginProtection } from '../../middleware/csrf';
 
 const router = Router();
 
@@ -17,7 +18,7 @@ router.get('/google/callback', authController.handleGoogleCallback);
 // Authenticated session check
 router.get('/me', authenticate, authController.getCurrentUser);
 
-// Invalidate session
-router.post('/logout', authController.logout);
+// Invalidate session (CSRF protected against cross-site logout)
+router.post('/logout', csrfOriginProtection, authController.logout);
 
 export const authRoutes = router;

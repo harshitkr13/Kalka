@@ -1,4 +1,13 @@
 import { z } from 'zod';
+import {
+  DEFAULT_ADMIN_LIMIT,
+  DEFAULT_ADMIN_PAGE,
+  MAX_PAGE_LIMIT,
+  MAX_PAGE_NUMBER,
+  MAX_SEARCH_LENGTH,
+  strictPositiveIntQuery,
+  strictQueryString,
+} from '../../utils/querySafety';
 
 export const publicContactSubmissionSchema = z.object({
   fullName: z.string().trim().min(2, 'Full name must be at least 2 characters').max(100),
@@ -50,20 +59,27 @@ export const adminAddNoteSchema = z.object({
   content: z.string().trim().min(2, 'Note content must be at least 2 characters').max(2000),
 });
 
+export const adminArchiveLeadSchema = z.object({
+  archived: z.boolean(),
+});
+
 export const adminLeadQuerySchema = z.object({
-  page: z
-    .string()
-    .optional()
-    .transform((val) => (val ? Math.max(1, parseInt(val, 10)) : 1)),
-  limit: z
-    .string()
-    .optional()
-    .transform((val) => (val ? Math.min(100, Math.max(1, parseInt(val, 10))) : 20)),
-  search: z.string().optional(),
+  page: strictPositiveIntQuery({
+    field: 'page',
+    defaultValue: DEFAULT_ADMIN_PAGE,
+    max: MAX_PAGE_NUMBER,
+  }).transform((val) => val ?? DEFAULT_ADMIN_PAGE),
+  limit: strictPositiveIntQuery({
+    field: 'limit',
+    defaultValue: DEFAULT_ADMIN_LIMIT,
+    max: MAX_PAGE_LIMIT,
+  }).transform((val) => val ?? DEFAULT_ADMIN_LIMIT),
+  search: strictQueryString('search', MAX_SEARCH_LENGTH),
   status: z.enum(['all', 'NEW', 'CONTACTED', 'QUALIFIED', 'PROPOSAL', 'WON', 'LOST', 'CLOSED']).optional().default('all'),
-  enquiryType: z.string().optional(),
+  archived: z.enum(['active', 'archived', 'all']).optional().default('active'),
+  enquiryType: strictQueryString('enquiryType', 50),
   priority: z.enum(['all', 'LOW', 'MEDIUM', 'HIGH', 'URGENT']).optional().default('all'),
-  serviceSlug: z.string().optional(),
-  sort: z.string().optional().default('createdAt'),
+  serviceSlug: strictQueryString('serviceSlug', 100),
+  sort: strictQueryString('sort', 50),
   order: z.enum(['asc', 'desc']).optional().default('desc'),
 });

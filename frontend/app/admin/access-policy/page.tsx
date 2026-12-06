@@ -24,7 +24,7 @@ interface PermissionDefinition {
   id: string;
   name: string;
   description: string;
-  category: 'Content' | 'Leads' | 'Careers' | 'Administration';
+  category: 'Content' | 'Media' | 'Leads' | 'Careers' | 'Administration';
   roles: {
     SUPER_ADMIN: boolean;
     CONTENT_MANAGER: boolean;
@@ -77,6 +77,60 @@ const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
     },
   },
 
+  // Public Media Assets
+  {
+    id: 'media:view',
+    name: 'Browse Media Library & Usage',
+    description: 'View uploaded Cloudinary media assets, inspect metadata, and check CMS module usage references.',
+    category: 'Media',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: true,
+      EDITOR: true,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'media:upload',
+    name: 'Upload Public Website Images',
+    description: 'Upload validated JPEG, PNG, and WebP images to Cloudinary public media storage.',
+    category: 'Media',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: true,
+      EDITOR: true,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'media:manage',
+    name: 'Edit Media Metadata & Tags',
+    description: 'Update asset titles, alt text descriptions, categories, and taxonomy tags.',
+    category: 'Media',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: true,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'media:delete',
+    name: 'Delete Remote Media Assets',
+    description: 'Restricted governance authority to permanently purge unreferenced media files from Cloudinary.',
+    category: 'Media',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+
   // Leads & Inquiries
   {
     id: 'leads:view',
@@ -94,13 +148,26 @@ const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   {
     id: 'leads:manage',
     name: 'Manage Leads & Workflow',
-    description: 'Authority to change lead triage status, append internal advisory notes, or manage inquiries.',
+    description: 'Authority to change lead triage status, assign mandates, and append internal advisory notes.',
     category: 'Leads',
     roles: {
       SUPER_ADMIN: true,
       CONTENT_MANAGER: false,
       EDITOR: false,
       LEAD_MANAGER: true,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'leads:delete',
+    name: 'Delete Leads & Inquiries',
+    description: 'Restricted authority to permanently remove lead dossiers from the database.',
+    category: 'Leads',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
       HR_MANAGER: false,
     },
   },
@@ -132,12 +199,170 @@ const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
       HR_MANAGER: true,
     },
   },
+  {
+    id: 'applications:view',
+    name: 'View Candidate Applications',
+    description: 'Confidential read access to applicant lists and submitted recruitment dossiers.',
+    category: 'Careers',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: true,
+    },
+  },
+  {
+    id: 'applications:manage',
+    name: 'Manage Recruitment Stages & HR Notes',
+    description: 'Authority to advance candidate review stages and log confidential HR assessment notes.',
+    category: 'Careers',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: true,
+    },
+  },
+  {
+    id: 'applications:download',
+    name: 'Download Applicant Resumes',
+    description: 'Authorized access to retrieve candidate resume PDFs from private object storage.',
+    category: 'Careers',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: true,
+    },
+  },
+  {
+    id: 'applications:archive',
+    name: 'Archive Candidate Applications',
+    description: 'Move completed or closed candidate records between active and archived views.',
+    category: 'Careers',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: true,
+    },
+  },
+  {
+    id: 'applications:delete',
+    name: 'Delete Candidate Applications Permanently',
+    description: 'Restricted governance authority to permanently purge applicant records and stored resumes.',
+    category: 'Careers',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+
+  // Company News
+  {
+    id: 'news:view',
+    name: 'View Company News',
+    description: 'Read access to official Kalka Co. announcements, scheduled releases, and drafts.',
+    category: 'Content',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: true,
+      EDITOR: true,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'news:manage',
+    name: 'Create & Edit Draft News',
+    description: 'Author official company news announcements and edit drafts without public publication.',
+    category: 'Content',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: true,
+      EDITOR: true,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'news:publish',
+    name: 'Publish, Archive & Delete News',
+    description: 'Authority to publish, unpublish, archive, and permanently delete official company news.',
+    category: 'Content',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: true,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
 
   // System Administration
   {
+    id: 'offices:view',
+    name: 'View Office Locations',
+    description: 'Read access to global firm office locations and headquarters designations.',
+    category: 'Administration',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'offices:manage',
+    name: 'Manage Office Locations & HQ Designation',
+    description: 'Create, update, publish, archive, and designate primary headquarters offices.',
+    category: 'Administration',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'users:view',
+    name: 'View Administrator Directory',
+    description: 'Read-only directory view of Google OAuth-provisioned administrative accounts.',
+    category: 'Administration',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
     id: 'users:manage',
     name: 'Manage Users & Roles',
-    description: 'Governance over administrative accounts, credential validation, and role assignment.',
+    description: 'Governance over non-SUPER_ADMIN role assignments and deactivation (self-modification and SUPER_ADMIN demotion/deactivation are disabled via API).',
+    category: 'Administration',
+    roles: {
+      SUPER_ADMIN: true,
+      CONTENT_MANAGER: false,
+      EDITOR: false,
+      LEAD_MANAGER: false,
+      HR_MANAGER: false,
+    },
+  },
+  {
+    id: 'settings:view',
+    name: 'View Global Website Settings',
+    description: 'Inspect global company identity, contact channels, social links, and SEO defaults.',
     category: 'Administration',
     roles: {
       SUPER_ADMIN: true,
@@ -149,8 +374,8 @@ const PERMISSION_DEFINITIONS: PermissionDefinition[] = [
   },
   {
     id: 'settings:manage',
-    name: 'Manage System Settings',
-    description: 'Top-level governance over portal configuration, security policies, and environment parameters.',
+    name: 'Manage Global Website Settings',
+    description: 'Top-level governance over company identity, public contact channels, social links, and SEO defaults (infrastructure secrets stay outside CMS).',
     category: 'Administration',
     roles: {
       SUPER_ADMIN: true,
@@ -259,7 +484,9 @@ export default function AdminAccessPolicyPage() {
                 <span>Zero-Trust Backend Enforcement</span>
               </div>
               <span className="text-[10px] text-slate-500 block mt-0.5">
-                {user.role === 'SUPER_ADMIN' ? 'Full administrative authority (9/9 permissions)' : `${user.permissions?.length || 0} permissions active`}
+                {user.role === 'SUPER_ADMIN'
+                  ? `Full administrative authority (${PERMISSION_DEFINITIONS.length}/${PERMISSION_DEFINITIONS.length} permissions)`
+                  : `${user.permissions?.length || 0} permissions active`}
               </span>
             </div>
           </div>
@@ -279,7 +506,7 @@ export default function AdminAccessPolicyPage() {
           </h2>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
           <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-2">
             <div className="flex items-center gap-2 text-amber-400 text-xs font-semibold uppercase font-mono">
               <FileText className="w-4 h-4" />
@@ -297,6 +524,22 @@ export default function AdminAccessPolicyPage() {
 
           <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-2">
             <div className="flex items-center gap-2 text-amber-400 text-xs font-semibold uppercase font-mono">
+              <Sliders className="w-4 h-4" />
+              <span>Media</span>
+            </div>
+            <p className="text-[11px] text-slate-400 leading-relaxed">
+              Cloudinary public image uploads, asset browser metadata, and deletion protection.
+            </p>
+            <div className="pt-2 border-t border-slate-800/60 space-y-1 font-mono text-[10px] text-slate-300">
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> media:view</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> media:upload</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> media:manage</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> media:delete</div>
+            </div>
+          </div>
+
+          <div className="p-4 rounded-xl bg-slate-900/60 border border-slate-800 space-y-2">
+            <div className="flex items-center gap-2 text-amber-400 text-xs font-semibold uppercase font-mono">
               <Inbox className="w-4 h-4" />
               <span>Leads</span>
             </div>
@@ -306,6 +549,7 @@ export default function AdminAccessPolicyPage() {
             <div className="pt-2 border-t border-slate-800/60 space-y-1 font-mono text-[10px] text-slate-300">
               <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> leads:view</div>
               <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> leads:manage</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> leads:delete</div>
             </div>
           </div>
 
@@ -320,6 +564,11 @@ export default function AdminAccessPolicyPage() {
             <div className="pt-2 border-t border-slate-800/60 space-y-1 font-mono text-[10px] text-slate-300">
               <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> careers:view</div>
               <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> careers:manage</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> applications:view</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> applications:manage</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> applications:download</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> applications:archive</div>
+              <div className="flex items-center gap-1.5"><Key className="w-3 h-3 text-slate-500" /> applications:delete</div>
             </div>
           </div>
 
@@ -428,7 +677,7 @@ export default function AdminAccessPolicyPage() {
 
         <div className="p-4 bg-slate-950/60 border-t border-slate-800 text-[11px] text-slate-400 flex items-center justify-between">
           <span className="font-mono text-slate-400">
-            Total permissions defined: 9 &bull; Super Administrator possesses 100% universal clearance.
+            Total permissions defined: {PERMISSION_DEFINITIONS.length} &bull; Super Administrator possesses 100% universal clearance.
           </span>
         </div>
       </div>

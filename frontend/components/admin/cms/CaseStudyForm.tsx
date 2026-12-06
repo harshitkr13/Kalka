@@ -5,6 +5,7 @@ import { Briefcase, Globe, Plus, Trash2, AlertCircle } from 'lucide-react';
 import { FormField } from './FormField';
 import { SlugField } from './SlugField';
 import { PublishControls } from './PublishControls';
+import { MediaSelectorField } from '../media/MediaSelectorField';
 
 export interface MetricItem {
   label: string;
@@ -269,18 +270,14 @@ export const CaseStudyForm: React.FC<CaseStudyFormProps> = ({
         </FormField>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pt-2">
-          <FormField
+          <MediaSelectorField
             label="Cover Image Reference"
-            description="Asset path or hosted image URL."
-          >
-            <input
-              type="text"
-              value={formData.coverImage}
-              onChange={(e) => updateField('coverImage', e.target.value)}
-              placeholder="/assets/case-studies/default-cover.webp"
-              className="w-full px-3.5 py-2.5 bg-slate-950 border border-slate-800 rounded-lg text-xs text-slate-100 placeholder-slate-600 focus:outline-none focus:border-amber-500/50"
-            />
-          </FormField>
+            value={formData.coverImage}
+            onChange={(val) => updateField('coverImage', val)}
+            defaultCategory="case-studies"
+            placeholder="/assets/case-studies/default-cover.webp"
+            description="Select or upload a Cloudinary asset, or keep an existing path."
+          />
 
           <div className="flex flex-col justify-center pt-5">
             <label className="flex items-center gap-3 cursor-pointer select-none">

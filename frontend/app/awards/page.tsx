@@ -3,8 +3,11 @@ import { Navbar } from '@/components/layout/Navbar';
 import { Footer } from '@/components/layout/Footer';
 import { SectionHeader } from '@/components/editorial/SectionHeader';
 import { Award } from 'lucide-react';
+import { CmsUnavailableState } from '@/components/ui/CmsUnavailableState';
 import { FinalCta } from '@/sections/home/FinalCta';
-import { getPublicAwards } from '@/lib/api/publicContent';
+import { getPublicAwardsState } from '@/lib/api/publicContent';
+
+export const dynamic = 'force-dynamic';
 
 export const metadata: Metadata = {
   title: 'Awards & Recognition | Kalka Co. Media Consultancy',
@@ -12,7 +15,8 @@ export const metadata: Metadata = {
 };
 
 export default async function AwardsPage() {
-  const awards = await getPublicAwards();
+  const result = await getPublicAwardsState();
+  const awards = result.status === 'ok' ? result.data : [];
 
   return (
     <div className="min-h-screen bg-white text-slate-900 flex flex-col justify-between">
@@ -41,7 +45,12 @@ export default async function AwardsPage() {
               description="Commendations across communications practices."
             />
 
-            {awards.length > 0 ? (
+            {result.status === 'unavailable' ? (
+              <CmsUnavailableState
+                title="Awards Archive Temporarily Unavailable"
+                description="We are unable to retrieve published recognition records right now. Please refresh shortly."
+              />
+            ) : awards.length > 0 ? (
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-8">
                 {awards.map((item, idx) => (
                   <div

@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Privacy Policy | Kalka Co. Media Consultancy',
     description: 'Enterprise privacy, client confidentiality, and data protection policy of Kalka Co. Media Consultancy.',
-    url: 'https://kalka.co/privacy-policy',
+    url: '/privacy-policy',
     siteName: 'Kalka Co. Media Consultancy',
     type: 'website',
     images: ['/assets/social/og-default.jpg'],

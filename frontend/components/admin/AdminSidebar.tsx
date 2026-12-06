@@ -21,6 +21,9 @@ import {
   LogOut,
   X,
   ExternalLink,
+  MapPin,
+  Sliders,
+  Users,
 } from 'lucide-react';
 import { useAdminAuth } from '@/contexts/AdminAuthContext';
 
@@ -118,6 +121,12 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           requiredRoles: ['SUPER_ADMIN', 'CONTENT_MANAGER', 'EDITOR'],
         },
         {
+          name: 'Company News',
+          href: '/admin/news',
+          icon: Newspaper,
+          requiredRoles: ['SUPER_ADMIN', 'CONTENT_MANAGER', 'EDITOR'],
+        },
+        {
           name: 'Media Assets & Gallery',
           href: '/admin/media-assets',
           icon: ImageIcon,
@@ -146,11 +155,29 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
           icon: Briefcase,
           requiredRoles: ['SUPER_ADMIN', 'HR_MANAGER', 'CONTENT_MANAGER'],
         },
+        {
+          name: 'Office Locations',
+          href: '/admin/offices',
+          icon: MapPin,
+          requiredRoles: ['SUPER_ADMIN'],
+        },
       ],
     },
     {
       group: 'SYSTEM',
       items: [
+        {
+          name: 'Website Settings',
+          href: '/admin/settings',
+          icon: Sliders,
+          requiredRoles: ['SUPER_ADMIN'],
+        },
+        {
+          name: 'Admin Users',
+          href: '/admin/users',
+          icon: Users,
+          requiredRoles: ['SUPER_ADMIN'],
+        },
         {
           name: 'Profile & Security',
           href: '/admin/settings/profile',
@@ -215,8 +242,8 @@ export const AdminSidebar: React.FC<AdminSidebarProps> = ({
                 {visibleItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = item.href
-                    ? item.href === '/admin'
-                      ? pathname === '/admin'
+                    ? item.href === '/admin' || item.href === '/admin/settings'
+                      ? pathname === item.href
                       : pathname === item.href || pathname.startsWith(`${item.href}/`)
                     : false;
 

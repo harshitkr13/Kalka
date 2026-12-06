@@ -18,17 +18,20 @@ import {
   Building2,
   Calendar,
   Eye,
-  RefreshCw
+  RefreshCw,
+  Archive,
+  ArchiveRestore,
 } from 'lucide-react';
 import { CMSPageHeader } from '@/components/admin/cms/CMSPageHeader';
 import { ContentTable, Column } from '@/components/admin/cms/ContentTable';
 import { DeleteConfirmationModal } from '@/components/admin/cms/DeleteConfirmationModal';
-import { fetchAdminLeads, deleteAdminLead, LeadItem } from '@/lib/api/leads';
+import { fetchAdminLeads, deleteAdminLead, archiveAdminLead, LeadItem } from '@/lib/api/leads';
 import { useAdminAuth } from '@/contexts/AdminAuthContext';
 
 export default function AdminLeadsPage() {
   const { user, hasPermission } = useAdminAuth();
   const canManage = hasPermission('leads:manage') || user?.role === 'SUPER_ADMIN' || user?.role === 'LEAD_MANAGER';
+  const canDelete = hasPermission('leads:delete') || user?.role === 'SUPER_ADMIN';
 
   const [leads, setLeads] = useState<LeadItem[]>([]);
   const [loading, setLoading] = useState(true);
@@ -37,6 +40,7 @@ export default function AdminLeadsPage() {
   // Filter and pagination state
   const [search, setSearch] = useState('');
   const [status, setStatus] = useState('all');
+  const [archivedFilter, setArchivedFilter] = useState<'active' | 'archived' | 'all'>('active');
   const [enquiryType, setEnquiryType] = useState('all');
   const [priority, setPriority] = useState('all');
   const [page, setPage] = useState(1);
@@ -56,6 +60,7 @@ export default function AdminLeadsPage() {
         limit: 15,
         search: search.trim() || undefined,
         status: status !== 'all' ? status : undefined,
+        archived: archivedFilter,
         enquiryType: enquiryType !== 'all' ? enquiryType : undefined,
         priority: priority !== 'all' ? priority : undefined,
       });
@@ -77,11 +82,21 @@ export default function AdminLeadsPage() {
     } finally {
       setLoading(false);
     }
-  }, [page, search, status, enquiryType, priority]);
+  }, [page, search, status, archivedFilter, enquiryType, priority]);
 
   useEffect(() => {
     loadLeads();
   }, [loadLeads]);
+
+  const handleToggleArchive = async (item: LeadItem) => {
+    const nextArchived = !item.isArchived;
+    const res = await archiveAdminLead(item._id, nextArchived);
+    if (res.success) {
+      await loadLeads();
+    } else {
+      setError(res.error || 'Failed to update lead archive state.');
+    }
+  };
 
   const handleDelete = async () => {
     if (!deletingItem) return;
@@ -239,7 +254,7 @@ export default function AdminLeadsPage() {
             <div className="text-xs text-slate-500 italic">General Consultation</div>
           )}
           <div className="text-[10px] text-slate-500 font-mono">
-            Source: {item.source.replace('_', ' ')}
+            Source: {item.source ? item.source.replace(/_/g, ' ') : 'UNSPECIFIED'}
           </div>
         </div>
       ),
@@ -249,9 +264,9 @@ export default function AdminLeadsPage() {
       header: 'Urgency & Priority',
       render: (item) => (
         <div className="space-y-1.5">
-          <div>{getPriorityBadge(item.priority, item.urgency)}</div>
+          <div>{getPriorityBadge(item.priority || 'MEDIUM', item.urgency || 'standard')}</div>
           <div className="text-[10px] text-slate-400 font-mono">
-            Tier: {item.urgency.toUpperCase()}
+            Tier: {item.urgency ? item.urgency.toUpperCase() : 'UNSPECIFIED'}
           </div>
         </div>
       ),
@@ -313,6 +328,20 @@ export default function AdminLeadsPage() {
             <Eye className="w-3.5 h-3.5 text-amber-400" />
           </Link>
           {canManage && (
+            <button
+              type="button"
+              onClick={() => handleToggleArchive(item)}
+              className="p-1.5 rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-amber-300 transition-colors"
+              title={item.isArchived ? 'Restore Active Lead' : 'Archive Lead'}
+            >
+              {item.isArchived ? (
+                <ArchiveRestore className="w-3.5 h-3.5" />
+              ) : (
+                <Archive className="w-3.5 h-3.5" />
+              )}
+            </button>
+          )}
+          {canDelete && (
             <button
               onClick={() => setDeletingItem(item)}
               className="p-1.5 rounded-lg border border-slate-700 bg-slate-800/80 hover:bg-rose-950/60 hover:border-rose-700 text-slate-400 hover:text-rose-400 transition-colors"
@@ -390,6 +419,22 @@ export default function AdminLeadsPage() {
               <option value="WON">WON</option>
               <option value="LOST">LOST</option>
               <option value="CLOSED">CLOSED</option>
+            </select>
+          </div>
+
+          {/* Archive Filter */}
+          <div className="flex items-center gap-1.5 text-xs text-slate-400 font-mono">
+            <select
+              value={archivedFilter}
+              onChange={(e) => {
+                setArchivedFilter(e.target.value as 'active' | 'archived' | 'all');
+                setPage(1);
+              }}
+              className="px-3 py-1.5 bg-slate-950/80 border border-slate-800 rounded-lg text-xs text-slate-200 focus:outline-none focus:border-amber-500/50"
+            >
+              <option value="active">Active Leads</option>
+              <option value="archived">Archived Only</option>
+              <option value="all">Active &amp; Archived</option>
             </select>
           </div>
 

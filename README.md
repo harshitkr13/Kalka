@@ -387,8 +387,9 @@ Create environment configuration files for both frontend and backend based on `.
 
 | Variable | Required | Description | Safe Example |
 | :--- | :---: | :--- | :--- |
-| `NEXT_PUBLIC_API_URL` | **Yes** | Base URL for backend REST API | `http://localhost:5000/api` |
-| `NEXT_PUBLIC_GA_MEASUREMENT_ID` | Optional | Google Analytics 4 Measurement ID | `G-XXXXXXXXXX` |
+| `NEXT_PUBLIC_API_URL` | **Yes** | Browser API base URL (`http://localhost:5000/api` locally; `/api` on hosted Netlify proxy) | `http://localhost:5000/api` |
+| `INTERNAL_API_URL` | **Yes** (SSR) | Explicit absolute server-side API base URL for Next.js SSR | `http://localhost:5000/api` |
+| `NEXT_PUBLIC_GA_ID` | Optional | Google Analytics 4 Measurement ID (Phase 5 activation) | `G-XXXXXXXXXX` |
 
 ### Backend (`backend/.env`)
 
@@ -486,8 +487,8 @@ flowchart LR
     RenderApp -->|"Mongoose TLS Connection"| MongoCluster
 ```
 
-- **Frontend Deployment (Vercel):** Connected to GitHub repository `master` branch. Automatic CI builds execute `next build` on push.
-- **Backend Deployment (Render):** Deployed as a Web Service running Node.js. Start command: `npm run start` (`node dist/server.js`). Health checks are routed to `/api/health`.
+- **Frontend Deployment (Vercel -> Planned Netlify Free Migration):** Previously hosted on Vercel; **Phase 4** prepares commercial-use-compliant migration to **Netlify Free** (`₹0/month`, `300` credits/month hard cap) via root [netlify.toml](file:///c:/Users/harsh/Desktop/Kalka_Ready/netlify.toml) (`base = "frontend"`, Next.js OpenNext adapter, and same-origin `/api/*` proxy to Render). See [NETLIFY_MIGRATION_RUNBOOK.md](file:///c:/Users/harsh/Desktop/Kalka_Ready/docs/NETLIFY_MIGRATION_RUNBOOK.md) for deployment preparation, hosted verification checklist, and rollback guidance before live cutover.
+- **Backend Deployment (Render):** Deployed as a Web Service running Node.js (`https://kalka-backend.onrender.com`). Start command: `npm run start` (`node dist/server.js`). Health checks are routed to `/api/health`.
 - **Environment Isolation:** Secrets are entered directly into platform environment variable dashboards and are never checked into Git.
 
 ---

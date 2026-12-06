@@ -11,6 +11,8 @@ import { Mail, Compass, ShieldCheck, Sparkles, Users } from 'lucide-react';
 import { getPublicCareers } from '@/lib/api/publicContent';
 import { companyConfig } from '@/lib/config/company';
 
+export const dynamic = 'force-dynamic';
+
 export const metadata: Metadata = {
   title: 'Careers & Professional Opportunities | Kalka Co. Media Consultancy',
   description: 'Explore career opportunities and advisory roles at Kalka Co. Media Consultancy.',
@@ -20,7 +22,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Careers & Professional Opportunities | Kalka Co. Media Consultancy',
     description: 'Explore career opportunities and advisory roles at Kalka Co. Media Consultancy.',
-    url: 'https://kalka.co/careers',
+    url: '/careers',
     siteName: 'Kalka Co. Media Consultancy',
     type: 'website',
     images: ['/assets/social/og-default.jpg'],
@@ -156,25 +158,29 @@ export default async function CareersPage() {
               className="mb-12"
             />
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-              {careers.map((career, idx) => (
+              {careers.map((career) => (
                 <div
-                  key={idx}
-                  className="p-8 border border-slate-200 rounded-lg bg-white shadow-sm flex flex-col justify-between"
+                  key={career.slug}
+                  className="p-8 border border-slate-200 rounded-lg bg-white shadow-sm hover:shadow-card transition-all flex flex-col justify-between"
                 >
                   <div>
                     <div className="flex items-center justify-between text-xs text-slate-500 mb-3">
-                      <span className="font-semibold text-gold uppercase font-mono">{career.department}</span>
+                      <span className="font-semibold text-gold-ink uppercase font-mono">{career.department}</span>
                       <span>{career.employmentType} &bull; {career.location}</span>
                     </div>
-                    <h3 className="font-serif text-xl font-bold text-navy mb-3">{career.title}</h3>
+                    <h3 className="font-serif text-xl font-bold text-navy mb-3">
+                      <Link href={`/careers/${career.slug}`} className="hover:text-gold-ink transition-colors">
+                        {career.title}
+                      </Link>
+                    </h3>
                     <p className="text-sm text-slate-600 line-clamp-3 mb-6 leading-relaxed">{career.description}</p>
                   </div>
-                  <a
-                    href={`${companyConfig.emailHref}?subject=Application for ${encodeURIComponent(career.title)}`}
-                    className="text-xs font-semibold text-navy hover:text-gold-ink flex items-center gap-1 mt-auto"
+                  <Link
+                    href={`/careers/${career.slug}`}
+                    className="text-xs font-semibold text-navy hover:text-gold-ink inline-flex items-center gap-1 mt-auto"
                   >
-                    Apply via Email &rarr;
-                  </a>
+                    View Role &amp; Apply &rarr;
+                  </Link>
                 </div>
               ))}
             </div>

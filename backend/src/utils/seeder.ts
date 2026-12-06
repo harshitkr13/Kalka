@@ -6,8 +6,189 @@ import { Client } from '../models/Client';
 import { Office } from '../models/Office';
 import { Settings } from '../models/Settings';
 
-export async function seedDatabase(): Promise<void> {
-  logger.info('Starting database seeding with official Kalka Co. records...');
+export type SeedUpdatePolicy = 'insert-only' | 'overwrite';
+
+export interface SeedExecutionOptions {
+  allowProduction?: boolean;
+  updatePolicy?: SeedUpdatePolicy;
+  dryRun?: boolean;
+}
+
+export interface MigrationPlanCollectionSummary {
+  collection: 'services' | 'industries' | 'clients' | 'offices' | 'settings';
+  targetCount: number;
+  existingMatchedCount: number;
+  missingInsertCount: number;
+  duplicateKeysDetected: string[];
+  policy: SeedUpdatePolicy;
+}
+
+export interface MigrationDryRunSummary {
+  dryRun: true;
+  policy: SeedUpdatePolicy;
+  databaseTarget: string;
+  targetEnvironment: 'local' | 'remote-or-production-explicitly-authorized';
+  collections: MigrationPlanCollectionSummary[];
+}
+
+function getRedactedDatabaseTarget(uri: string | undefined): string {
+  if (!uri || !uri.trim()) return 'unconfigured';
+  try {
+    const trimmed = uri.trim();
+    const afterScheme = trimmed.replace(/^mongodb(?:\+srv)?:\/\//i, '');
+    const hostAndDb = afterScheme.includes('@') ? afterScheme.split('@')[1] || '' : afterScheme;
+    return hostAndDb.split('?')[0] || 'configured-cluster';
+  } catch {
+    return 'configured-cluster';
+  }
+}
+
+const LOCAL_DB_HOSTS = new Set(['localhost', '127.0.0.1', '::1', '[::1]']);
+
+/**
+ * Checks whether a MongoDB URI points to a remote/Atlas cluster rather than local dev.
+ */
+export function isRemoteDatabaseUri(uri: string | undefined): boolean {
+  if (!uri) return false;
+  const trimmed = uri.trim();
+  if (trimmed.startsWith('mongodb+srv://')) {
+    return true;
+  }
+  const withoutScheme = trimmed.replace(/^mongodb:\/\//i, '');
+  const hostSection = withoutScheme.includes('@')
+    ? withoutScheme.split('@')[1] || ''
+    : withoutScheme;
+  const hosts = (hostSection.split('/')[0] || '').split(',').map((h) => h.split(':')[0].trim().toLowerCase());
+  return hosts.some((host) => Boolean(host) && !LOCAL_DB_HOSTS.has(host));
+}
+
+/**
+ * Prevents accidental database seed execution in production or against remote/Atlas clusters.
+ * Requires an explicit runtime confirmation (`--confirm-production` CLI flag or `{ allowProduction: true }`).
+ * Never reads persistent environment flags so production authorization cannot leak from `.env`.
+ */
+export function assertSafeSeedEnvironment(options: SeedExecutionOptions = {}): void {
+  const isProdNodeEnv = process.env.NODE_ENV === 'production';
+  const isRemoteUri = isRemoteDatabaseUri(process.env.MONGODB_URI);
+
+  if (!isProdNodeEnv && !isRemoteUri) {
+    return;
+  }
+
+  const cliConfirmed = process.argv.includes('--confirm-production');
+  if (!options.allowProduction && !cliConfirmed) {
+    throw new Error(
+      'Production/remote seeding blocked: pass --confirm-production to explicitly authorize execution against production or remote MongoDB Atlas.'
+    );
+  }
+}
+
+export async function inspectMigrationPlan(
+  options: SeedExecutionOptions = {}
+): Promise<MigrationDryRunSummary> {
+  assertSafeSeedEnvironment(options);
+  const updatePolicy: SeedUpdatePolicy = options.updatePolicy ?? 'insert-only';
+  const targetEnvironment =
+    process.env.NODE_ENV === 'production' || isRemoteDatabaseUri(process.env.MONGODB_URI)
+      ? 'remote-or-production-explicitly-authorized'
+      : 'local';
+
+  const serviceSlugs = [
+    'public-relations',
+    'media-relations',
+    'corporate-communications',
+    'reputation-management',
+    'thought-leadership',
+    'content-development',
+    'crisis-communications',
+    'brand-positioning',
+    'digital-communications',
+  ];
+  const industrySlugs = officialIndustriesData.map((i) => i.slug);
+  const clientSlugs = officialClientsData.map((c) => c.slug);
+
+  const countDuplicates = (values: string[]): string[] => {
+    const counts = new Map<string, number>();
+    for (const v of values) {
+      counts.set(v, (counts.get(v) || 0) + 1);
+    }
+    return Array.from(counts.entries())
+      .filter(([, count]) => count > 1)
+      .map(([key]) => key);
+  };
+
+  const [existingServices, existingIndustries, existingClients, existingOffices, existingSettingsCount] =
+    await Promise.all([
+      Service.find({ slug: { $in: serviceSlugs } }).select('slug').lean(),
+      Industry.find({ slug: { $in: industrySlugs } }).select('slug').lean(),
+      Client.find({ slug: { $in: clientSlugs } }).select('slug').lean(),
+      Office.find({ name: 'Faridabad Headquarters' }).select('name').lean(),
+      Settings.countDocuments(),
+    ]);
+
+  const serviceMatched = new Set(existingServices.map((d) => String(d.slug)));
+  const industryMatched = new Set(existingIndustries.map((d) => String(d.slug)));
+  const clientMatched = new Set(existingClients.map((d) => String(d.slug)));
+
+  return {
+    dryRun: true,
+    policy: updatePolicy,
+    databaseTarget: getRedactedDatabaseTarget(process.env.MONGODB_URI),
+    targetEnvironment,
+    collections: [
+      {
+        collection: 'services',
+        targetCount: serviceSlugs.length,
+        existingMatchedCount: serviceMatched.size,
+        missingInsertCount: serviceSlugs.filter((s) => !serviceMatched.has(s)).length,
+        duplicateKeysDetected: countDuplicates(existingServices.map((d) => String(d.slug))),
+        policy: updatePolicy,
+      },
+      {
+        collection: 'industries',
+        targetCount: industrySlugs.length,
+        existingMatchedCount: industryMatched.size,
+        missingInsertCount: industrySlugs.filter((s) => !industryMatched.has(s)).length,
+        duplicateKeysDetected: countDuplicates(existingIndustries.map((d) => String(d.slug))),
+        policy: updatePolicy,
+      },
+      {
+        collection: 'clients',
+        targetCount: clientSlugs.length,
+        existingMatchedCount: clientMatched.size,
+        missingInsertCount: clientSlugs.filter((s) => !clientMatched.has(s)).length,
+        duplicateKeysDetected: countDuplicates(existingClients.map((d) => String(d.slug))),
+        policy: updatePolicy,
+      },
+      {
+        collection: 'offices',
+        targetCount: 1,
+        existingMatchedCount: existingOffices.length > 0 ? 1 : 0,
+        missingInsertCount: existingOffices.length > 0 ? 0 : 1,
+        duplicateKeysDetected: countDuplicates(existingOffices.map((d) => String(d.name))),
+        policy: 'insert-only',
+      },
+      {
+        collection: 'settings',
+        targetCount: 1,
+        existingMatchedCount: existingSettingsCount > 0 ? 1 : 0,
+        missingInsertCount: existingSettingsCount > 0 ? 0 : 1,
+        duplicateKeysDetected: existingSettingsCount > 1 ? ['Settings singleton (>1 docs)'] : [],
+        policy: 'insert-only',
+      },
+    ],
+  };
+}
+
+export async function seedDatabase(options: SeedExecutionOptions = {}): Promise<void> {
+  assertSafeSeedEnvironment(options);
+  if (options.dryRun) {
+    const plan = await inspectMigrationPlan(options);
+    logger.info('[SEED DRY-RUN SUMMARY]: Zero database writes performed.', plan);
+    return;
+  }
+  const updatePolicy: SeedUpdatePolicy = options.updatePolicy ?? 'insert-only';
+  logger.info(`Starting database seeding with official Kalka Co. records (policy=${updatePolicy})...`);
 
   // 1. Official 9 Services
   const servicesData = [
@@ -158,123 +339,22 @@ export async function seedDatabase(): Promise<void> {
   ];
 
   for (const item of servicesData) {
-    await Service.findOneAndUpdate({ slug: item.slug }, item, { upsert: true, new: true });
+    const updatePayload = updatePolicy === 'overwrite' ? { $set: item } : { $setOnInsert: item };
+    await Service.findOneAndUpdate({ slug: item.slug }, updatePayload, {
+      upsert: true,
+      new: true,
+      runValidators: true,
+    });
   }
-  logger.info(`Seeded ${servicesData.length} official services`);
+  logger.info(`Processed ${servicesData.length} official services (policy=${updatePolicy})`);
 
   // 2. Official 10 Industries
-  const industriesData = [
-    {
-      name: 'Real Estate',
-      slug: 'real-estate',
-      description: 'High-stakes positioning for developers, commercial property portfolios, and residential masterminds.',
-      relatedServices: ['public-relations', 'crisis-communications', 'reputation-management'],
-      caseStudies: [],
-      featured: true,
-      displayOrder: 1,
-      status: 'published' as const,
-    },
-    {
-      name: 'Infrastructure',
-      slug: 'infrastructure',
-      description: 'Strategic communications for large-scale engineering, logistics, transport, and capital infrastructure projects.',
-      relatedServices: ['corporate-communications', 'public-relations', 'crisis-communications'],
-      caseStudies: [],
-      featured: true,
-      displayOrder: 2,
-      status: 'published' as const,
-    },
-    {
-      name: 'Corporate Organizations',
-      slug: 'corporate-organizations',
-      description: 'Institutional narrative architecture for conglomerates, multinational divisions, and enterprise holding companies.',
-      relatedServices: ['corporate-communications', 'media-relations', 'thought-leadership'],
-      caseStudies: [],
-      featured: true,
-      displayOrder: 3,
-      status: 'published' as const,
-    },
-    {
-      name: 'Startups',
-      slug: 'startups',
-      description: 'Growth-stage narrative building, milestone communications, and founder profiling for venture-backed disruptors.',
-      relatedServices: ['media-relations', 'brand-positioning', 'digital-communications'],
-      caseStudies: [],
-      featured: true,
-      displayOrder: 4,
-      status: 'published' as const,
-    },
-    {
-      name: 'Hospitality',
-      slug: 'hospitality',
-      description: 'Brand equity elevation and guest-sentiment management for luxury hotels, dining groups, and leisure destinations.',
-      relatedServices: ['public-relations', 'brand-positioning', 'content-development'],
-      caseStudies: [],
-      featured: false,
-      displayOrder: 5,
-      status: 'published' as const,
-    },
-    {
-      name: 'Education',
-      slug: 'education',
-      description: 'Institutional reputation management and stakeholder alignment for universities, academies, and ed-tech leaders.',
-      relatedServices: ['reputation-management', 'corporate-communications', 'digital-communications'],
-      caseStudies: [],
-      featured: false,
-      displayOrder: 6,
-      status: 'published' as const,
-    },
-    {
-      name: 'Retail',
-      slug: 'retail',
-      description: 'Consumer brand storytelling, retail network expansion announcements, and public relations for lifestyle brands.',
-      relatedServices: ['brand-positioning', 'content-development', 'media-relations'],
-      caseStudies: [],
-      featured: false,
-      displayOrder: 7,
-      status: 'published' as const,
-    },
-    {
-      name: 'Healthcare',
-      slug: 'healthcare',
-      description: 'Nuanced communications for hospitals, pharmaceutical groups, and diagnostic networks.',
-      relatedServices: ['crisis-communications', 'corporate-communications', 'public-relations'],
-      caseStudies: [],
-      featured: true,
-      displayOrder: 8,
-      status: 'published' as const,
-    },
-    {
-      name: 'Public Affairs',
-      slug: 'public-affairs',
-      description: 'Policy stakeholder alignment, public advocacy communications, and regulatory narrative framing.',
-      relatedServices: ['thought-leadership', 'corporate-communications', 'crisis-communications'],
-      caseStudies: [],
-      featured: false,
-      displayOrder: 9,
-      status: 'published' as const,
-    },
-    {
-      name: 'Professional Services',
-      slug: 'professional-services',
-      description: 'Credibility architecture and executive thought leadership for legal, advisory, and financial consultancies.',
-      relatedServices: ['thought-leadership', 'reputation-management', 'media-relations'],
-      caseStudies: [],
-      featured: false,
-      displayOrder: 10,
-      status: 'published' as const,
-    },
-  ];
-
-  for (const item of industriesData) {
-    await Industry.findOneAndUpdate({ slug: item.slug }, item, { upsert: true, new: true });
-  }
-  logger.info(`Seeded ${industriesData.length} official industries`);
+  await seedIndustries(options);
 
   // 3. Official 8 Approved Clients
-  await seedClients();
+  await seedClients(options);
 
-  // 4. Official Headquarters Office
+  // 4. Official Headquarters Office (insert-only default to preserve admin customizations)
   const officesData = [
     {
       name: 'Faridabad Headquarters',
@@ -282,7 +362,7 @@ export async function seedDatabase(): Promise<void> {
       country: 'India',
       address: 'Faridabad, Haryana 121003',
       phone: '+91 87450 01570 / +91 76830 15257',
-      email: 'djdurgesh8@gmail.com',
+      email: 'kalkacomediaconsultancy@gmail.com',
       isHeadquarters: true,
       displayOrder: 1,
       status: 'published' as const,
@@ -290,30 +370,36 @@ export async function seedDatabase(): Promise<void> {
   ];
 
   for (const item of officesData) {
-    await Office.findOneAndUpdate({ name: item.name }, item, { upsert: true, new: true });
+    await Office.findOneAndUpdate(
+      { name: item.name },
+      { $setOnInsert: item },
+      { upsert: true, new: true, runValidators: true }
+    );
   }
-  logger.info(`Seeded ${officesData.length} official offices`);
+  logger.info(`Ensured ${officesData.length} default office records`);
 
-  // 5. Official Settings
+  // 5. Official Settings (insert-only defaults so customized Settings records are never overwritten)
   await Settings.findOneAndUpdate(
     {},
     {
-      siteName: 'Kalka Co. Media Consultancy',
-      siteTagline: 'Strategic Communication. Lasting Impact.',
-      contactEmail: 'djdurgesh8@gmail.com',
-      contactPhone: '+91 87450 01570 / +91 76830 15257',
-      primaryOffice: 'Faridabad, Haryana 121003',
-      socialLinks: {},
-      seoDefaults: {
-        title: 'Kalka Co. Media Consultancy — Strategic Communication. Lasting Impact.',
-        description:
-          'Kalka Co. Media Consultancy is a strategic communications and public relations consultancy focused on helping businesses, brands, organizations and industry leaders build visibility, strengthen reputation and create meaningful engagement through strategic communication, media relations and reputation management.',
+      $setOnInsert: {
+        siteName: 'Kalka Co. Media Consultancy',
+        siteTagline: 'Strategic Communication. Lasting Impact.',
+        contactEmail: 'kalkacomediaconsultancy@gmail.com',
+        contactPhone: '+91 87450 01570 / +91 76830 15257',
+        primaryOffice: 'Faridabad, Haryana 121003',
+        socialLinks: {},
+        seoDefaults: {
+          title: 'Kalka Co. Media Consultancy — Strategic Communication. Lasting Impact.',
+          description:
+            'Kalka Co. Media Consultancy is a strategic communications and public relations consultancy focused on helping businesses, brands, organizations and industry leaders build visibility, strengthen reputation and create meaningful engagement through strategic communication, media relations and reputation management.',
+        },
+        isMaintenanceMode: false,
       },
-      isMaintenanceMode: false,
     },
-    { upsert: true, new: true }
+    { upsert: true, new: true, runValidators: true }
   );
-  logger.info('Seeded official company settings');
+  logger.info('Ensured default company settings (customized settings preserved)');
 
   logger.info('Official database seeding completed successfully.');
 }
@@ -417,26 +503,188 @@ export const officialClientsData = [
   },
 ];
 
-export async function seedClients(): Promise<void> {
-  logger.info('Seeding official Kalka Co. approved clients roster...');
+export async function seedClients(options: SeedExecutionOptions = {}): Promise<void> {
+  assertSafeSeedEnvironment(options);
+  if (options.dryRun) {
+    await inspectMigrationPlan(options);
+    logger.info('[SEED DRY-RUN]: Skipped Client writes cleanly.');
+    return;
+  }
+  const updatePolicy: SeedUpdatePolicy = options.updatePolicy ?? 'insert-only';
+  logger.info(`Seeding official Kalka Co. approved clients roster (policy=${updatePolicy})...`);
   for (const item of officialClientsData) {
+    const updatePayload = updatePolicy === 'overwrite' ? { $set: item } : { $setOnInsert: item };
     await Client.findOneAndUpdate(
       { slug: item.slug },
-      { $set: item },
+      updatePayload,
       { upsert: true, new: true, runValidators: true }
     );
   }
-  logger.info(`Seeded ${officialClientsData.length} official approved clients`);
+  logger.info(`Processed ${officialClientsData.length} official approved clients (policy=${updatePolicy})`);
+}
+
+export const officialIndustriesData = [
+  {
+    name: 'Real Estate',
+    slug: 'real-estate',
+    description: 'High-stakes positioning for developers, commercial property portfolios, and residential masterminds.',
+    relatedServices: ['public-relations', 'crisis-communications', 'reputation-management'],
+    caseStudies: [],
+    featured: true,
+    displayOrder: 1,
+    status: 'published' as const,
+  },
+  {
+    name: 'Infrastructure',
+    slug: 'infrastructure',
+    description: 'Strategic communications for large-scale engineering, logistics, transport, and capital infrastructure projects.',
+    relatedServices: ['corporate-communications', 'public-relations', 'crisis-communications'],
+    caseStudies: [],
+    featured: true,
+    displayOrder: 2,
+    status: 'published' as const,
+  },
+  {
+    name: 'Corporate Organizations',
+    slug: 'corporate-organizations',
+    description: 'Institutional narrative architecture for conglomerates, multinational divisions, and enterprise holding companies.',
+    relatedServices: ['corporate-communications', 'media-relations', 'thought-leadership'],
+    caseStudies: [],
+    featured: true,
+    displayOrder: 3,
+    status: 'published' as const,
+  },
+  {
+    name: 'Startups',
+    slug: 'startups',
+    description: 'Growth-stage narrative building, milestone communications, and founder profiling for venture-backed disruptors.',
+    relatedServices: ['media-relations', 'brand-positioning', 'digital-communications'],
+    caseStudies: [],
+    featured: true,
+    displayOrder: 4,
+    status: 'published' as const,
+  },
+  {
+    name: 'Hospitality',
+    slug: 'hospitality',
+    description: 'Brand equity elevation and guest-sentiment management for luxury hotels, dining groups, and leisure destinations.',
+    relatedServices: ['public-relations', 'brand-positioning', 'content-development'],
+    caseStudies: [],
+    featured: false,
+    displayOrder: 5,
+    status: 'published' as const,
+  },
+  {
+    name: 'Education',
+    slug: 'education',
+    description: 'Institutional reputation management and stakeholder alignment for universities, academies, and ed-tech leaders.',
+    relatedServices: ['reputation-management', 'corporate-communications', 'digital-communications'],
+    caseStudies: [],
+    featured: false,
+    displayOrder: 6,
+    status: 'published' as const,
+  },
+  {
+    name: 'Retail',
+    slug: 'retail',
+    description: 'Consumer brand storytelling, retail network expansion announcements, and public relations for lifestyle brands.',
+    relatedServices: ['brand-positioning', 'content-development', 'media-relations'],
+    caseStudies: [],
+    featured: false,
+    displayOrder: 7,
+    status: 'published' as const,
+  },
+  {
+    name: 'Healthcare',
+    slug: 'healthcare',
+    description: 'Nuanced communications for hospitals, pharmaceutical groups, and diagnostic networks.',
+    relatedServices: ['crisis-communications', 'corporate-communications', 'public-relations'],
+    caseStudies: [],
+    featured: true,
+    displayOrder: 8,
+    status: 'published' as const,
+  },
+  {
+    name: 'Public Affairs',
+    slug: 'public-affairs',
+    description: 'Policy stakeholder alignment, public advocacy communications, and regulatory narrative framing.',
+    relatedServices: ['thought-leadership', 'corporate-communications', 'crisis-communications'],
+    caseStudies: [],
+    featured: false,
+    displayOrder: 9,
+    status: 'published' as const,
+  },
+  {
+    name: 'Professional Services',
+    slug: 'professional-services',
+    description: 'Credibility architecture and executive thought leadership for legal, advisory, and financial consultancies.',
+    relatedServices: ['thought-leadership', 'reputation-management', 'media-relations'],
+    caseStudies: [],
+    featured: false,
+    displayOrder: 10,
+    status: 'published' as const,
+  },
+];
+
+export async function seedIndustries(
+  options: SeedExecutionOptions = {}
+): Promise<{ processed: number; upserted: number; total: number }> {
+  assertSafeSeedEnvironment(options);
+  if (options.dryRun) {
+    const plan = await inspectMigrationPlan(options);
+    const indPlan = plan.collections.find((c) => c.collection === 'industries');
+    logger.info('[SEED DRY-RUN]: Skipped Industry writes cleanly.', indPlan);
+    return {
+      processed: officialIndustriesData.length,
+      upserted: 0,
+      total: indPlan?.existingMatchedCount ?? 0,
+    };
+  }
+  const updatePolicy: SeedUpdatePolicy = options.updatePolicy ?? 'insert-only';
+  logger.info(`Starting targeted seeding for official Kalka Co. industries (policy=${updatePolicy})...`);
+  let processed = 0;
+  let upserted = 0;
+
+  for (const item of officialIndustriesData) {
+    processed++;
+    const updatePayload = updatePolicy === 'overwrite' ? { $set: item } : { $setOnInsert: item };
+    await Industry.findOneAndUpdate(
+      { slug: item.slug },
+      updatePayload,
+      { upsert: true, new: true, runValidators: true }
+    );
+    upserted++;
+  }
+
+  const total = await Industry.countDocuments({ status: 'published' });
+  logger.info(`Targeted industries seed complete: ${processed} processed, ${upserted} upserted/verified, final collection count: ${total}`);
+  console.log(`\n========================================`);
+  console.log(`INDUSTRIES SEED SUMMARY:`);
+  console.log(`- Industries processed: ${processed}`);
+  console.log(`- Industries created/updated: ${upserted}`);
+  console.log(`- Final collection count: ${total}`);
+  console.log(`========================================\n`);
+  return { processed, upserted, total };
 }
 
 if (require.main === module) {
   (async () => {
     try {
-      await connectDatabase();
-      if (process.argv.includes('--clients-only')) {
-        await seedClients();
+      const updatePolicy: SeedUpdatePolicy = process.argv.includes('--overwrite-existing')
+        ? 'overwrite'
+        : 'insert-only';
+      const dryRun = process.argv.includes('--dry-run');
+      assertSafeSeedEnvironment();
+      await connectDatabase(dryRun ? { autoIndex: false, autoCreate: false } : {});
+      if (dryRun) {
+        const plan = await inspectMigrationPlan({ updatePolicy, dryRun: true });
+        console.log(JSON.stringify(plan, null, 2));
+      } else if (process.argv.includes('--industries-only')) {
+        await seedIndustries({ updatePolicy });
+      } else if (process.argv.includes('--clients-only')) {
+        await seedClients({ updatePolicy });
       } else {
-        await seedDatabase();
+        await seedDatabase({ updatePolicy });
       }
       await disconnectDatabase();
       process.exit(0);
