@@ -28,7 +28,7 @@ export const metadata: Metadata = {
     title: 'Kalka Co. Media Consultancy — Strategic Communication. Lasting Impact.',
     description:
       'Strategic communications and public relations consultancy focused on helping businesses, brands, organizations and industry leaders build visibility, strengthen reputation and create meaningful engagement.',
-    url: 'https://kalka.co',
+    url: '/',
     siteName: 'Kalka Co. Media Consultancy',
   },
   alternates: {

@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Media Gallery & Visual Records | Kalka Co. Media Consultancy',
     description: 'Documentary records of high-impact press conferences, executive briefings, and major strategic milestone announcements.',
-    url: 'https://kalka.co/media-gallery',
+    url: '/media-gallery',
     siteName: 'Kalka Co. Media Consultancy',
     type: 'website',
     images: ['/assets/social/og-default.jpg'],

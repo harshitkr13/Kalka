@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Industry Practices & Sectors | Kalka Co. Media Consultancy',
     description: 'Sector-specific public relations, communications governance, and crisis advisory for real estate, corporate, technology, and healthcare institutions.',
-    url: 'https://kalka.co/industries',
+    url: '/industries',
     siteName: 'Kalka Co. Media Consultancy',
     type: 'website',
     images: ['/assets/social/og-default.jpg'],

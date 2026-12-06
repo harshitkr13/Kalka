@@ -12,6 +12,7 @@ import { FinalCta } from '@/sections/home/FinalCta';
 import { getPublicInsightBySlugState } from '@/lib/api/publicContent';
 import { Calendar, Clock, User, Quote, ArrowLeft } from 'lucide-react';
 import { ArticleJsonLd } from '@/components/seo/JsonLd';
+import { resolveSiteUrl } from '@/lib/config/site';
 
 export const dynamic = 'force-dynamic';
 
@@ -45,7 +46,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     openGraph: {
       title,
       description,
-      url: `https://kalka.co${canonicalUrl}`,
+      url: resolveSiteUrl(canonicalUrl),
       images: [ogImage],
       type: 'article',
       publishedTime: insight.publishedAtIso,
@@ -98,7 +99,7 @@ export default async function InsightDetailPage({ params }: Props) {
         title={insight.title}
         description={insight.summary}
         datePublished={insight.publishedAtIso}
-        url={`https://kalka.co/insights/${slug}`}
+        url={resolveSiteUrl(`/insights/${slug}`)}
         authorName={insight.author}
         imageUrl={insight.coverImage}
       />

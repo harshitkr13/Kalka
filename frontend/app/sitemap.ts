@@ -1,4 +1,5 @@
 import type { MetadataRoute } from 'next';
+import { getSiteUrl } from '@/lib/config/site';
 import {
   getPublicServicesState,
   getPublicIndustriesState,
@@ -10,7 +11,7 @@ import {
 export const dynamic = 'force-dynamic';
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || 'https://kalka.co').replace(/\/+$/, '');
+  const baseUrl = getSiteUrl();
   const now = new Date();
 
   // Core static public indexable routes

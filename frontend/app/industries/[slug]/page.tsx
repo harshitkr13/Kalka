@@ -13,6 +13,7 @@ import {
   getPublicServicesState,
 } from '@/lib/api/publicContent';
 import { AlertCircle, CheckCircle2, ArrowRight } from 'lucide-react';
+import { resolveSiteUrl } from '@/lib/config/site';
 
 export const dynamic = 'force-dynamic';
 
@@ -59,7 +60,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     openGraph: {
       title,
       description,
-      url: `https://kalka.co${canonicalUrl}`,
+      url: resolveSiteUrl(canonicalUrl),
       images: [
         {
           url: imageUrl,

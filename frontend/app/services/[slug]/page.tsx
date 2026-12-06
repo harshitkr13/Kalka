@@ -14,8 +14,22 @@ import {
   getPublicServiceBySlugState,
 } from '@/lib/api/publicContent';
 import { CheckCircle2, ArrowRight } from 'lucide-react';
+import { resolveSiteUrl } from '@/lib/config/site';
 
 export const dynamic = 'force-dynamic';
+
+function getProcessGridClassName(stepCount: number): string {
+  if (stepCount <= 1) {
+    return 'grid grid-cols-1 max-w-xl gap-6';
+  }
+  if (stepCount === 2) {
+    return 'grid grid-cols-1 sm:grid-cols-2 gap-6';
+  }
+  if (stepCount === 3) {
+    return 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-6';
+  }
+  return 'grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6';
+}
 
 const serviceImageMap: Record<string, string> = {
   'public-relations': '/assets/work/newsroom.webp',
@@ -59,7 +73,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     openGraph: {
       title,
       description,
-      url: `https://kalka.co${canonicalUrl}`,
+      url: resolveSiteUrl(canonicalUrl),
       images: [
         {
           url: imageUrl,
@@ -280,7 +294,7 @@ export default async function ServiceDetailPage({ params }: Props) {
                 </h2>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+              <div className={getProcessGridClassName(service.process.length)}>
                 {service.process.map((step) => (
                   <div key={`${step.step}-${step.title}`} className="p-6 bg-white border border-slate-200 rounded space-y-3">
                     <span className="font-serif text-2xl font-bold text-gold-dark">

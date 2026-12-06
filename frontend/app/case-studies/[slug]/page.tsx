@@ -7,6 +7,7 @@ import { Breadcrumbs } from '@/components/ui/Breadcrumbs';
 import { CmsUnavailableState } from '@/components/ui/CmsUnavailableState';
 import { FinalCta } from '@/sections/home/FinalCta';
 import { getPublicCaseStudyBySlugState } from '@/lib/api/publicContent';
+import { resolveSiteUrl } from '@/lib/config/site';
 
 export const dynamic = 'force-dynamic';
 export const dynamicParams = true;
@@ -35,7 +36,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     openGraph: {
       title: `${study.title} — Case Study | Kalka Co.`,
       description: study.summary,
-      url: `https://kalka.co${canonicalUrl}`,
+      url: resolveSiteUrl(canonicalUrl),
       images: [
         {
           url: imageUrl,

@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Cookie Policy | Kalka Co. Media Consultancy',
     description: 'Learn how Kalka Co. uses essential and functional cookies to deliver an optimal browsing experience.',
-    url: 'https://kalka.co/cookie-policy',
+    url: '/cookie-policy',
     siteName: 'Kalka Co. Media Consultancy',
     type: 'website',
     images: ['/assets/social/og-default.jpg'],

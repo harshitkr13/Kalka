@@ -13,7 +13,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Terms of Service | Kalka Co. Media Consultancy',
     description: 'Terms of engagement, intellectual property rights, and website usage policies of Kalka Co. Media Consultancy.',
-    url: 'https://kalka.co/terms',
+    url: '/terms',
     siteName: 'Kalka Co. Media Consultancy',
     type: 'website',
     images: ['/assets/social/og-default.jpg'],

@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     title: 'Insights & Perspectives | Kalka Co. Media Consultancy',
     description:
       'Analytical essays, crisis communications frameworks, and strategic perspectives authored by Kalka Co. advisory directors.',
-    url: 'https://kalka.co/insights',
+    url: '/insights',
     siteName: 'Kalka Co. Media Consultancy',
     type: 'website',
     images: ['/assets/social/og-default.jpg'],

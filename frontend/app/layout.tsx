@@ -8,6 +8,11 @@ import { FloatingWhatsAppButton } from '@/components/ui/FloatingWhatsAppButton';
 import { SiteSettingsProvider } from '@/contexts/SiteSettingsContext';
 import { BackendAvailabilityProvider } from '@/contexts/BackendAvailabilityContext';
 import { getPublicSettingsForLayout } from '@/lib/api/publicContent';
+import {
+  getSiteUrl,
+  getSiteUrlObject,
+  isSearchIndexingEnabled,
+} from '@/lib/config/site';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -31,9 +36,11 @@ export async function generateMetadata(): Promise<Metadata> {
     s?.seoDefaults?.description ||
     'Kalka Co. Media Consultancy is a premier strategic communications and public relations consultancy helping businesses, brands, organizations and industry leaders build visibility, strengthen reputation and create lasting impact.';
   const ogImageUrl = s?.seoDefaults?.ogImage || '/assets/social/og-default.jpg';
+  const siteUrl = getSiteUrl();
+  const allowIndexing = isSearchIndexingEnabled();
 
   return {
-    metadataBase: new URL('https://kalka.co'),
+    metadataBase: getSiteUrlObject(),
     title: {
       template: `%s | ${siteName}`,
       default: siteTitle,
@@ -52,7 +59,7 @@ export async function generateMetadata(): Promise<Metadata> {
     openGraph: {
       title: siteTitle,
       description: siteDesc,
-      url: 'https://kalka.co',
+      url: siteUrl,
       siteName,
       images: [
         {
@@ -71,17 +78,28 @@ export async function generateMetadata(): Promise<Metadata> {
       description: siteDesc,
       images: [ogImageUrl],
     },
-    robots: {
-      index: true,
-      follow: true,
-      googleBot: {
-        index: true,
-        follow: true,
-        'max-video-preview': -1,
-        'max-image-preview': 'large',
-        'max-snippet': -1,
-      },
-    },
+    robots: allowIndexing
+      ? {
+          index: true,
+          follow: true,
+          googleBot: {
+            index: true,
+            follow: true,
+            'max-video-preview': -1,
+            'max-image-preview': 'large',
+            'max-snippet': -1,
+          },
+        }
+      : {
+          index: false,
+          follow: false,
+          nocache: true,
+          googleBot: {
+            index: false,
+            follow: false,
+            noimageindex: true,
+          },
+        },
   };
 }
 

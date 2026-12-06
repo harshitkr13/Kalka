@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Case Studies & Portfolio | Kalka Co. Media Consultancy',
     description: 'Selected strategic communications and media relations engagements by Kalka Co. Media Consultancy.',
-    url: 'https://kalka.co/case-studies',
+    url: '/case-studies',
     siteName: 'Kalka Co. Media Consultancy',
     type: 'website',
     images: ['/assets/social/og-default.jpg'],

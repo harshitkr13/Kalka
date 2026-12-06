@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Media Coverage & Press | Kalka Co. Media Consultancy',
     description: 'Verified media mentions, editorial commentary, and press coverage of Kalka Co. Media Consultancy.',
-    url: 'https://kalka.co/media-mentions',
+    url: '/media-mentions',
     siteName: 'Kalka Co. Media Consultancy',
     type: 'website',
     images: ['/assets/social/og-default.jpg'],

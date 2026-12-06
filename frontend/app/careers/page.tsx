@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Careers & Professional Opportunities | Kalka Co. Media Consultancy',
     description: 'Explore career opportunities and advisory roles at Kalka Co. Media Consultancy.',
-    url: 'https://kalka.co/careers',
+    url: '/careers',
     siteName: 'Kalka Co. Media Consultancy',
     type: 'website',
     images: ['/assets/social/og-default.jpg'],

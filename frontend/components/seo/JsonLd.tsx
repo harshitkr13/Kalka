@@ -1,5 +1,6 @@
 import React from 'react';
 import { companyConfig } from '@/lib/config/company';
+import { getSiteUrl, resolveSiteUrl } from '@/lib/config/site';
 import type { PublicSettingsData } from '@/lib/api/publicContent';
 
 /**
@@ -30,11 +31,12 @@ export function OrganizationJsonLd(props: { settings?: PublicSettingsData | null
         .filter(Boolean)
     : companyConfig.phones.map((p) => `+91-${p.raw.slice(0, 5)}-${p.raw.slice(5)}`);
 
+  const siteUrl = getSiteUrl();
+  const logoUrl = resolveSiteUrl('/assets/brand/kalka-co-logo.svg');
+  const defaultOgImage = resolveSiteUrl('/assets/social/og-default.jpg');
   const ogImage = settings?.seoDefaults?.ogImage
-    ? settings.seoDefaults.ogImage.startsWith('http')
-      ? settings.seoDefaults.ogImage
-      : `https://kalka.co${settings.seoDefaults.ogImage}`
-    : 'https://kalka.co/assets/social/og-default.jpg';
+    ? resolveSiteUrl(settings.seoDefaults.ogImage)
+    : defaultOgImage;
 
   const sameAs = settings?.socialLinks
     ? Object.values(settings.socialLinks).filter(
@@ -45,11 +47,11 @@ export function OrganizationJsonLd(props: { settings?: PublicSettingsData | null
   const schema: Record<string, unknown> = {
     '@context': 'https://schema.org',
     '@type': 'ProfessionalService',
-    '@id': 'https://kalka.co/#organization',
+    '@id': `${siteUrl}/#organization`,
     name: siteName,
     legalName: siteName,
-    url: 'https://kalka.co',
-    logo: 'https://kalka.co/assets/brand/kalka-co-logo.svg',
+    url: siteUrl,
+    logo: logoUrl,
     image: ogImage,
     description:
       settings?.siteDescription ||
@@ -97,12 +99,12 @@ export function OrganizationJsonLd(props: { settings?: PublicSettingsData | null
   const websiteSchema = {
     '@context': 'https://schema.org',
     '@type': 'WebSite',
-    '@id': 'https://kalka.co/#website',
-    url: 'https://kalka.co',
+    '@id': `${siteUrl}/#website`,
+    url: siteUrl,
     name: siteName,
     description: tagline,
     publisher: {
-      '@id': 'https://kalka.co/#organization',
+      '@id': `${siteUrl}/#organization`,
     },
   };
 
@@ -157,10 +159,10 @@ export function ArticleJsonLd({
       name: 'Kalka Co. Media Consultancy',
       logo: {
         '@type': 'ImageObject',
-        url: 'https://kalka.co/assets/brand/kalka-co-logo.svg',
+        url: resolveSiteUrl('/assets/brand/kalka-co-logo.svg'),
       },
     },
-    image: imageUrl || 'https://kalka.co/assets/social/og-default.jpg',
+    image: imageUrl ? resolveSiteUrl(imageUrl) : resolveSiteUrl('/assets/social/og-default.jpg'),
   };
 
   return (
@@ -187,6 +189,7 @@ export function JobPostingJsonLd({
   employmentType?: string;
   location?: string;
 }) {
+  const siteUrl = getSiteUrl();
   const schema = {
     '@context': 'https://schema.org',
     '@type': 'JobPosting',
@@ -197,8 +200,8 @@ export function JobPostingJsonLd({
     hiringOrganization: {
       '@type': 'Organization',
       name: 'Kalka Co. Media Consultancy',
-      sameAs: 'https://kalka.co',
-      logo: 'https://kalka.co/assets/brand/kalka-co-logo.svg',
+      sameAs: siteUrl,
+      logo: resolveSiteUrl('/assets/brand/kalka-co-logo.svg'),
     },
     jobLocation: {
       '@type': 'Place',

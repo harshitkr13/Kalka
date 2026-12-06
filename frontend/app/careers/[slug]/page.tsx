@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { ApplicationForm } from './ApplicationForm';
 import { JobPostingJsonLd } from '@/components/seo/JsonLd';
+import { resolveSiteUrl } from '@/lib/config/site';
 
 export const dynamic = 'force-dynamic';
 
@@ -47,7 +48,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     openGraph: {
       title: `${role.title} | Careers | Kalka Co. Media Consultancy`,
       description: role.description,
-      url: `https://kalka.co${canonicalUrl}`,
+      url: resolveSiteUrl(canonicalUrl),
       images: ['/assets/social/og-default.jpg'],
       type: 'website',
     },

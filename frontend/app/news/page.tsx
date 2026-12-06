@@ -21,7 +21,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Company News & Announcements | Kalka Co. Media Consultancy',
     description: 'Official company announcements, advisory milestones, and institutional news from Kalka Co. Media Consultancy.',
-    url: 'https://kalka.co/news',
+    url: '/news',
     siteName: 'Kalka Co. Media Consultancy',
     type: 'website',
     images: ['/assets/social/og-default.jpg'],

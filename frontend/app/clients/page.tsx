@@ -19,7 +19,7 @@ export const metadata: Metadata = {
   openGraph: {
     title: 'Clients & Associated Organizations | Kalka Co. Media Consultancy',
     description: 'Associated brands, organizations, and clients advised by Kalka Co. Media Consultancy.',
-    url: 'https://kalka.co/clients',
+    url: '/clients',
     siteName: 'Kalka Co. Media Consultancy',
     type: 'website',
     images: ['/assets/social/og-default.jpg'],
